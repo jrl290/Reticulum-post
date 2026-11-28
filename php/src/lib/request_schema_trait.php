@@ -68,7 +68,7 @@ trait RequestSchemaTrait
      */
     private function schemaVersion(): string
     {
-        return 'wake-train-1';
+        return 'gateway-servers-1';
     }
 
     private function recordedSchemaFingerprint(): ?string
@@ -286,6 +286,8 @@ trait RequestSchemaTrait
                     seeded_at INT DEFAULT NULL,
                     wake_sent_at_ms BIGINT NOT NULL DEFAULT 0,
                     wake_backoff_ms INT NOT NULL DEFAULT 0,
+                    gateway_servers_json TEXT,
+                    gateway_servers_at_ms BIGINT NOT NULL DEFAULT 0,
                     PRIMARY KEY (interface_id)
                 ){$engine}",
 
@@ -527,6 +529,9 @@ trait RequestSchemaTrait
             // it may go again, unanswered (RequestPhpWakeTrait, WAKE TRAINS).
             ['interfaces', 'wake_sent_at_ms', 'BIGINT NOT NULL DEFAULT 0', null],
             ['interfaces', 'wake_backoff_ms', 'INT NOT NULL DEFAULT 0', null],
+            // The gateway's servers (GatewayServers), on its bridge's row.
+            ['interfaces', 'gateway_servers_json', 'TEXT', null],
+            ['interfaces', 'gateway_servers_at_ms', 'BIGINT NOT NULL DEFAULT 0', null],
         ];
 
         // Ask each table for its columns once and add only the missing ones,

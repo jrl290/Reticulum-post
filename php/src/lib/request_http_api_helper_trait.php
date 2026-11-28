@@ -271,6 +271,33 @@ trait RequestHttpApiHelperTrait
         }
     }
 
+    /**
+     * An exchange's `servers` (GatewayServers): kept if they parse and the
+     * bridge is the gateway's. Every refusal says why in error_log, and the
+     * answer's servers_stored tells the bridge.
+     */
+    private function storeGatewayServers(string $interfaceId, mixed $value): bool
+    {
+        $label = substr($interfaceId, 0, 8);
+        [$servers, $reason] = GatewayServers::parse($value);
+        if ($servers === null) {
+            error_log(sprintf('[SERVERS-REFUSED] iface=%s %s', $label, $reason));
+            return false;
+        }
+        $gateway = (string) ($this->config['servers']['gateway_identity_hash'] ?? '');
+        if ($gateway === '') {
+            error_log(sprintf('[SERVERS-REFUSED] iface=%s no gateway identity is configured', $label));
+            return false;
+        }
+        if (!$this->storage->storeGatewayServers($interfaceId, $servers, $gateway)) {
+            error_log(sprintf("[SERVERS-REFUSED] iface=%s not the gateway's bridge", $label));
+            return false;
+        }
+        error_log(sprintf('[SERVERS] iface=%s kept %d', $label, count($servers)));
+
+        return true;
+    }
+
     private function idleExchangeIntervalMs(): int
     {
         return (int) (

@@ -121,6 +121,10 @@ final class EmptyPoll
         if (($body['ack_batch_ids'] ?? []) !== []) {
             return;
         }
+        // The gateway's servers (GatewayServers) are stored by the full path.
+        if (array_key_exists('servers', $body)) {
+            return;
+        }
         if ($isExchange && ($body['packets'] ?? null) !== []) {
             return;
         }

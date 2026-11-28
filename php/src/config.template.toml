@@ -70,6 +70,12 @@ enable_swoole = false
 [registration]
 enforce_signed_registration = false   # browsers only. James turns it on, on a date he sets.
 
+[servers]
+# The house gateway rnsd's transport identity (32 lower-case hex). Its bridge's
+# list of the servers it is connected to is what GET /v1/servers serves, so
+# every Retichat connects to those first. Empty: no bridge may set the list.
+gateway_identity_hash = ""
+
 [admin]
 # The admin page, <host_url>/admin, answers 404 until someone on the host runs
 # `php index.php admin-setup <username>`, which keeps the username and a bcrypt

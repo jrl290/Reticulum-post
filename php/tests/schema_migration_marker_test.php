@@ -34,8 +34,8 @@ require_once $root . '/src/index.php';
 // if the change alters what migrate() builds, raise schemaVersion() too, so
 // every database that recorded the old version migrates again; then pin the
 // new pair here.
-const PINNED_SCHEMA_VERSION = 'wake-train-1';
-const PINNED_SCHEMA_TRAIT_MASKED_SHA1 = 'afaa10d67c3f91012eb3049e21defbc4d811e04f';
+const PINNED_SCHEMA_VERSION = 'gateway-servers-1';
+const PINNED_SCHEMA_TRAIT_MASKED_SHA1 = 'a0a90aaee4da62a3fe895bafd68ffa7262e03ef4';
 
 $dir = sys_get_temp_dir() . '/reticulum-php-marker-test-' . bin2hex(random_bytes(4));
 mkdir($dir, 0775, true);
@@ -171,6 +171,10 @@ $stage1Columns = [
     // (2026-10-19, tests/wake_train_test.php).
     'wake_sent_at_ms'             => ['BIGINT', 1, '0'],
     'wake_backoff_ms'             => ['INT', 1, '0'],
+    // Nor these: the gateway's servers (GatewayServers, 2026-11-28,
+    // tests/gateway_servers_test.php).
+    'gateway_servers_json'        => ['TEXT', 0, 'NULL'],
+    'gateway_servers_at_ms'       => ['BIGINT', 1, '0'],
 ];
 $stage1Indexes = [
     'idx_interfaces_identity_hash'    => ['interfaces', 1, ['identity_hash']],

@@ -1256,12 +1256,14 @@ node (§5.3 step 1).
 POST /v1/interfaces/exchange      (and /tx, the same)
 {"interface_id": "<32 hex>", "session_token": "<64 hex>",
  "packets": ["<base64>", …], "batch_id": "<id, when packets is not empty>",
- "ack_batch_ids": ["<id>", …], "max_packets": 64}
+ "ack_batch_ids": ["<id>", …], "max_packets": 64,
+ "servers": ["<host:port>", …]}
 
 200 {"status": "accepted", "batch_id": …, "accepted_packets": n, …,
      "delivery_batch_id": "<id or null>", "delivery_packets": ["<base64>", …],
      "delivery_more": false, "idle_exchange_interval_ms": 1000,
-     "address_check": "passed" | "pending" | "failed"}
+     "address_check": "passed" | "pending" | "failed",
+     "servers_stored": true | false}
 ```
 
 These are today's fields, and one new one. `address_check` is sent only on a
@@ -1274,6 +1276,28 @@ reads `failed` logs ERROR once per registration, naming the PHP node; a PHP
 node logs `[LINK-ADDRESS-CHECK] <X> failed` once per registration. What either
 then does is open question 7. A connector that does not know the field
 ignores it.
+
+`servers` and `servers_stored` (2026-11-28, `GatewayServers`; James: "The
+gateway's list") carry the servers every Retichat connects to first. The
+house gateway's bridge sends the public servers it is connected to and that
+have worked (its discovery's working set, `host:port` as Reticulum's
+`reachable_on` and port), at every registration and whenever the set
+changes, until an exchange is answered. The PHP node keeps them only from a
+row whose registration was signed by the identity in
+`[servers] gateway_identity_hash` (anyone can register a bridge, and the list
+steers every app): at most 8, each a valid `host:port`, or the list is
+refused whole and logged `[SERVERS-REFUSED]` with the reason. Only an
+exchange that carried `servers` is answered `servers_stored`. An exchange
+that carries them is never answered by the idle shortcut (EmptyPoll). The
+list is served to anyone, with one SELECT, as
+
+```
+GET /v1/servers
+200 {"servers": [{"host": "rns.reticulum.at", "port": 4242}, …]}
+```
+
+the newest list kept, whether the bridge is online at that moment or not.
+An app that gets no list uses its built-in servers.
 
 Two facts carry the rules below. The first is today's; the second is this
 revision's (today the batch is recorded before its packets are taken in, and

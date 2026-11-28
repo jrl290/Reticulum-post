@@ -26,6 +26,7 @@ require_once __DIR__ . '/lib/request_schema_trait.php';
 require_once __DIR__ . '/lib/request_storage_budget_trait.php';
 require_once __DIR__ . '/lib/request_php_wake_trait.php';
 require_once __DIR__ . '/lib/empty_poll.php';
+require_once __DIR__ . '/lib/gateway_servers.php';
 require_once __DIR__ . '/lib/registration_protocol.php';
 require_once __DIR__ . '/lib/request_registration_trait.php';
 require_once __DIR__ . '/lib/request_announce_guard_trait.php';
@@ -516,6 +517,20 @@ final class Config
             $registrationConfig, 'enforce_signed_registration', 'registration.enforce_signed_registration', false
         );
         $config['registration'] = $registrationConfig;
+
+        // [servers] gateway_identity_hash: the identity whose bridge may tell
+        // every app which servers to connect to first (GatewayServers).
+        // Empty, the default: no bridge may, and GET /v1/servers lists none.
+        $serversConfig = $config['servers'] ?? [];
+        if (!is_array($serversConfig)) {
+            throw new RuntimeException('servers configuration must be an object');
+        }
+        $gatewayIdentity = $serversConfig['gateway_identity_hash'] ?? '';
+        if (!is_string($gatewayIdentity) || ($gatewayIdentity !== '' && preg_match('/^[0-9a-f]{32}$/', $gatewayIdentity) !== 1)) {
+            throw new RuntimeException('servers.gateway_identity_hash must be 32 lower-case hex characters, or empty');
+        }
+        $serversConfig['gateway_identity_hash'] = $gatewayIdentity;
+        $config['servers'] = $serversConfig;
 
         // [swoole]: enable_swoole says which server answers this node, the
         // Swoole entry under Passenger or index.php under Apache; `php
@@ -1253,6 +1268,15 @@ final class HttpApi
                 $this->respond(200, $this->healthBody());
             }
 
+            // The servers every Retichat should connect to first: the newest
+            // list the gateway's bridge sent (GatewayServers). Public, one
+            // SELECT, and the request carries nothing about the phone.
+            if ($method === 'GET' && $path === '/v1/servers') {
+                $this->respond(200, [
+                    'servers' => $this->storage->gatewayServers((string) $this->config['servers']['gateway_identity_hash']),
+                ]);
+            }
+
             // REGISTRATION-STAGE1.md §3: stateless, and no-store, since a
             // cached challenge would turn into two 409s. The browser POSTs;
             // GET is for operators.
@@ -1295,10 +1319,15 @@ final class HttpApi
                 $t0 = microtime(true);
                 $body = $this->readJsonBody();
                 [$interfaceId, $sessionToken] = $this->requireInterfaceCredentials($body);
-                $this->storage->authenticateInterface($interfaceId, $sessionToken);
+                $authenticated = $this->storage->authenticateInterface($interfaceId, $sessionToken);
 
                 $this->runInterfaceRequestPrelude();
                 $t1 = microtime(true);
+                // The gateway's servers (GatewayServers), before the packets: a
+                // list that is refused costs no packet.
+                $serversStored = array_key_exists('servers', $body)
+                    ? $this->storeGatewayServers((string) $authenticated['interface_id'], $body['servers'])
+                    : null;
                 $this->storage->seedInterfaceIfNew($interfaceId);
                 $ackBatchIds = $this->optionalStringArray($body, 'ack_batch_ids');
                 $requestedMaxPackets = $body['max_packets'] ?? (int) $this->config['http']['max_batch_packets'];
@@ -1331,7 +1360,7 @@ final class HttpApi
                 $this->markIdleIfNothingQueued($interfaceId, $sessionToken);
 
 
-                $this->respond(200, [
+                $answer = [
                     'status' => 'accepted',
                     'batch_id' => $batchId,
                     'duplicate_batch' => $tx['duplicate_batch'],
@@ -1344,7 +1373,12 @@ final class HttpApi
                     'delivery_packets' => $delivery['packets'],
                     'delivery_more' => $delivery['more'],
                     'idle_exchange_interval_ms' => $this->idleExchangeIntervalMs(),
-                ]);
+                ];
+                // Only to a request that sent servers: whether they were kept.
+                if ($serversStored !== null) {
+                    $answer['servers_stored'] = $serversStored;
+                }
+                $this->respond(200, $answer);
             }
 
             if ($method === 'POST' && $path === '/v1/wake') {

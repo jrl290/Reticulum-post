@@ -75,6 +75,64 @@ trait RequestInterfaceRegistryTrait
     }
 
     /**
+     * The gateway's servers (GatewayServers), kept on its bridge's row when
+     * the gateway's identity signed that row's registration; false, with
+     * nothing written, for any other row. One UPDATE. The time is in
+     * milliseconds, so storing the same list again still counts as a change.
+     *
+     * @param list<array{host: string, port: int}> $servers
+     */
+    public function storeGatewayServers(string $interfaceId, array $servers, string $gatewayIdentityHash): bool
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE interfaces
+                SET gateway_servers_json = :servers, gateway_servers_at_ms = :at_ms
+              WHERE interface_id = :interface_id
+                AND identity_hash = :gateway
+                AND registration_proof = :signed'
+        );
+        $stmt->bindValue(':servers', json_encode($servers, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR), PDO::PARAM_STR);
+        $stmt->bindValue(':at_ms', (int) floor(microtime(true) * 1000), PDO::PARAM_INT);
+        $stmt->bindValue(':interface_id', $interfaceId, PDO::PARAM_STR);
+        $stmt->bindValue(':gateway', $gatewayIdentityHash, PDO::PARAM_STR);
+        $stmt->bindValue(':signed', 'signed', PDO::PARAM_STR);
+        Database::executeWithRetry($stmt, 'storeGatewayServers');
+
+        return $stmt->rowCount() === 1;
+    }
+
+    /**
+     * GET /v1/servers: the newest list a bridge of the gateway's stored,
+     * online at this moment or not. A quiet bridge is marked offline until
+     * its next exchange, and with the gateway down no server reaches our
+     * node anyway. One SELECT; an empty identity lists none.
+     *
+     * @return list<array{host: string, port: int}>
+     */
+    public function gatewayServers(string $gatewayIdentityHash): array
+    {
+        if ($gatewayIdentityHash === '') {
+            return [];
+        }
+        $stmt = $this->db->prepare(
+            'SELECT gateway_servers_json FROM interfaces
+              WHERE identity_hash = :gateway
+                AND registration_proof = :signed
+                AND gateway_servers_json IS NOT NULL
+              ORDER BY gateway_servers_at_ms DESC
+              LIMIT 1'
+        );
+        $stmt->bindValue(':gateway', $gatewayIdentityHash, PDO::PARAM_STR);
+        $stmt->bindValue(':signed', 'signed', PDO::PARAM_STR);
+        $stmt->execute();
+        $json = $stmt->fetchColumn();
+        $stmt->closeCursor();
+        $servers = is_string($json) ? json_decode($json, true) : null;
+
+        return is_array($servers) ? $servers : [];
+    }
+
+    /**
      * The client's goodbye (POST /v1/interfaces/goodbye, sent as a beacon on
      * pagehide): the interface is marked offline now, and the local
      * destinations and paths registered through it are dropped now — exactly
