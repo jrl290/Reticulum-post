@@ -336,7 +336,7 @@ trait RequestHttpApiHelperTrait
     }
 
     /**
-     * The fields of a challenge request (REGISTRATION-STAGE1.md §3): a GET's
+     * The fields of a challenge request (archive/REGISTRATION-STAGE1.md §3): a GET's
      * query, or a POST's JSON object. Anything else is an empty request,
      * which issueChallenge() refuses with 400 bad_challenge_request.
      */

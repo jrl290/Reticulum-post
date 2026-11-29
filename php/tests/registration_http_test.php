@@ -1,6 +1,6 @@
 <?php
 /**
- * REGISTRATION-STAGE1.md §3, §5, §7, §8, §10, §11 and §12 as a client sees
+ * archive/REGISTRATION-STAGE1.md §3, §5, §7, §8, §10, §11 and §12 as a client sees
  * them, on real nodes (a copy of php/src under `php -S`, each with its own
  * SQLite), driven with PHP streams.
  *

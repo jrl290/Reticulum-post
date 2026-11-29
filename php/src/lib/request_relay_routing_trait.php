@@ -662,7 +662,7 @@ trait RequestRelayRoutingTrait
         $packet['announce_status'] = $announceStatus;
         $packet['announce_reason'] = $announceReason;
         // Only an accepted announce is relayed: never one that failed, nor
-        // one the browser-row rule refused (REGISTRATION-STAGE1.md §9), which
+        // one the browser-row rule refused (archive/REGISTRATION-STAGE1.md §9), which
         // would otherwise reach every other row. Past the hop limit is never
         // relayed either (shouldRelayAcceptedPacket).
         if (($announceStatus !== 'validated' && $announceStatus !== 'path_updated')

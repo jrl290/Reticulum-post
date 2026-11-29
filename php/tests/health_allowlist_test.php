@@ -28,7 +28,7 @@
  *   OPNS-RNS-Post-Bridge/rnsd-redeploy.sh + RNSD_REDEPLOY.md, the storage
  *   budget notes (queues.storage_*), and verify-live-stamp.sh (build.commit).
  *
- * Stage 1 (REGISTRATION-STAGE1.md §12) adds one object, `registration`, with
+ * Stage 1 (archive/REGISTRATION-STAGE1.md §12) adds one object, `registration`, with
  * exactly version, schema_migrated, enforce_signed_registration,
  * browsers_online {signed, legacy} and hash_only_challenges, and still no
  * identity hash, token, key or browser row, a signed browser's included (e).

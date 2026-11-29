@@ -70,7 +70,7 @@
 # NEVER BACKWARDS BY ACCIDENT
 # ===========================
 # A ref that does not descend from the commit a node runs would take back what
-# is live there (REGISTRATION-STAGE1.md §13: a node never goes back past
+# is live there (archive/REGISTRATION-STAGE1.md §13: a node never goes back past
 # 2b2ad9c's fix). Before anything is uploaded, the deploy reads each node's
 # stamp over ssh (build.json, what GET /health publishes as build.commit) and
 # refuses such a ref. A stamp that names no commit (a deploy that stopped after

@@ -627,7 +627,7 @@ trait RequestOutboundBatchTrait
             // request and as maintenance keeps one copy of it; with no path,
             // or none of its copies stored, the newest copy. Either way only
             // a copy that was accepted (validated or path_updated): never one
-            // the browser-row rule refused (REGISTRATION-STAGE1.md §9).
+            // the browser-row rule refused (archive/REGISTRATION-STAGE1.md §9).
             $rawStmt = $this->db->prepare($this->seedPathAnnounceSql());
             $rawStmt->bindValue(':dest', $destHex, PDO::PARAM_STR);
             $rawStmt->bindValue(':accepted', 'accepted', PDO::PARAM_STR);

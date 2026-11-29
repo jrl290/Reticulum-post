@@ -215,7 +215,7 @@ trait RequestPathStateTrait
      * copy maintenance keeps is the copy the readers would have used, and a
      * younger copy they prefer is one maintenance does not touch:
      *   1. a copy the readers can use: parsed, an announce, and not one the
-     *      browser-row rule refused (REGISTRATION-STAGE1.md §9), which no
+     *      browser-row rule refused (archive/REGISTRATION-STAGE1.md §9), which no
      *      reader serves; so maintenance never keeps a refused copy in place
      *      of an accepted copy of the same announce;
      *   2. the path's copy: the hop count the path holds (inbound_packets.hops
@@ -268,7 +268,7 @@ trait RequestPathStateTrait
         $stmt->bindValue(':packet_hash_hex', $packetHashHex, PDO::PARAM_STR);
         $stmt->bindValue(':status', 'parsed', PDO::PARAM_STR);
         $stmt->bindValue(':packet_type', 1, PDO::PARAM_INT);
-        // An announce the browser-row rule refused (REGISTRATION-STAGE1.md
+        // An announce the browser-row rule refused (archive/REGISTRATION-STAGE1.md
         // §9) is kept in inbound_packets as a diagnostic, like every packet,
         // but it is never the announce cache: no path response or cache
         // request serves it.
@@ -285,7 +285,7 @@ trait RequestPathStateTrait
      * just come in on that row (replayCachedAnnouncePacket()), so it can set a
      * path through the row, update known_destinations and relay to every other
      * row. A row removed with its inbound history kept
-     * (REGISTRATION-STAGE1.md §4.5's legacy rows claiming an identity that
+     * (archive/REGISTRATION-STAGE1.md §4.5's legacy rows claiming an identity that
      * signs) leaves its copies behind; a cache request answers them as not
      * cached. Maintenance does not look at the row, and can keep such a copy
      * as an announce's only one (when a link proof has set the path's hop

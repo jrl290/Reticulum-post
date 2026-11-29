@@ -1,6 +1,6 @@
 <?php
 /**
- * REGISTRATION-STAGE1.md §7 and §8: a lost session (401) and a superseded
+ * archive/REGISTRATION-STAGE1.md §7 and §8: a lost session (401) and a superseded
  * one (409 session_superseded) are different answers, and the newest signed
  * registration wins.
  *

@@ -34,7 +34,7 @@
  * The SQL itself must also prepare on MySQL/MariaDB, which SQLite cannot show;
  * no_backslash_in_sql_literals_test.php guards that.
  *
- * Since Stage 1 (REGISTRATION-STAGE1.md §4.6, §12) the claim lives in its own
+ * Since Stage 1 (archive/REGISTRATION-STAGE1.md §4.6, §12) the claim lives in its own
  * column, claimed_identity_hash, matched exactly, and never in metadata_json;
  * interfaceByIdentityHash() and its LIKE are gone. The attacks below still
  * must not capture a row, and a legitimate legacy browser still re-binds its

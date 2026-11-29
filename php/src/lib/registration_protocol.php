@@ -8,8 +8,8 @@ namespace ReticulumPhp;
  * RegistrationProtocol — the byte-level rules of a browser's signed
  * registration, as pure functions with no database.
  *
- * REGISTRATION-STAGE1.md is normative (§3 the challenge, §4.2 the signed
- * bytes, §5 the encrypted token); REGISTRATION.md is the full design, of which
+ * archive/REGISTRATION-STAGE1.md is normative (§3 the challenge, §4.2 the signed
+ * bytes, §5 the encrypted token); archive/REGISTRATION.md is the full design, of which
  * Stage 1 builds the browser part. The byte-exact vectors are
  * php/tests/vectors/registration_vectors.json (format 6), and
  * tests/registration_vectors_test.php feeds the browser vectors through these

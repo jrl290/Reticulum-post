@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Checks a PHP node's Stage 1 registration from outside, with no credentials
-(REGISTRATION-STAGE1.md §17.3, a gate of §13's phases).
+(archive/REGISTRATION-STAGE1.md §17.3, a gate of §13's phases).
 
 Run from the workspace root, with the workspace .venv (RNS 1.5.2):
 
@@ -320,7 +320,7 @@ class Probe:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Check a PHP node's Stage 1 registration (REGISTRATION-STAGE1.md §17.3).")
+    parser = argparse.ArgumentParser(description="Check a PHP node's Stage 1 registration (archive/REGISTRATION-STAGE1.md §17.3).")
     parser.add_argument("base_url", help="the node's base URL, e.g. http://127.0.0.1:8080 or https://<host>/reticulum")
     parser.add_argument("--enforced", action="store_true", help="expect the node's enforce_signed_registration switch on")
     args = parser.parse_args()

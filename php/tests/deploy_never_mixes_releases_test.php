@@ -51,7 +51,7 @@
  *   (k) the guards: the shims refuse a host outside .invalid and a password
  *       other than the fake one, and the wrapper refuses a deploy.env that
  *       names a real host or lies outside the sandbox;
- *   (l) the schema before the swap (REGISTRATION-STAGE1.md §13): (a) runs
+ *   (l) the schema before the swap (archive/REGISTRATION-STAGE1.md §13): (a) runs
  *       `php ~/reticulum-incoming/index.php migrate --project-root <live>` on
  *       every node after both linted and before any swap; one that fails
  *       stops the deploy with nothing swapped, stamps and rollback copies

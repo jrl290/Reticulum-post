@@ -190,7 +190,7 @@ $resetNode = static function (?string $stampCommit) use ($node, $stubLog): void 
     exec('rm -rf ' . escapeshellarg($node));
     mkdir($node . '/public_html/reticulum/lib', 0775, true);
     file_put_contents($node . '/public_html/reticulum/index.php', "<?php // old code\n");
-    // The node's config: deploy.sh's schema step (REGISTRATION-STAGE1.md
+    // The node's config: deploy.sh's schema step (archive/REGISTRATION-STAGE1.md
     // §13) runs the uploaded release's migrate against the live database.
     file_put_contents($node . '/public_html/reticulum/config.toml', implode("\n", [
         '[storage]', 'backend = "sqlite"', 'sqlite_path = "' . $node . '/public_html/reticulum/node.sqlite"', '']));
@@ -257,7 +257,7 @@ check('...and leaves the node saying "unknown"', $nodeStamp() === null
 
 $resetNode(null);
 // A node that predates stamps names no commit, so deploy.sh stops for James to
-// decide (REGISTRATION-STAGE1.md §13, tests/deploy_never_mixes_releases_test.php
+// decide (archive/REGISTRATION-STAGE1.md §13, tests/deploy_never_mixes_releases_test.php
 // (n)); DEPLOY_ROLLBACK=1 is his go-ahead.
 [$code, $out] = $deploy(['DEPLOY_ROLLBACK' => '1']);
 check('a node deployed before stamps (DEPLOY_ROLLBACK=1) gets an explicit unknown rollback stamp',

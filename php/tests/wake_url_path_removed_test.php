@@ -25,7 +25,7 @@
  *     re-bind), says [REG-WAKE-URL-IGNORED] once per registration, and still
  *     stores what the live peering needs (peer_url and its credentials).
  *     Since Stage 1 the identity re-bind is a legacy browser's, by its
- *     claimed_identity_hash (REGISTRATION-STAGE1.md §4.6);
+ *     claimed_identity_hash (archive/REGISTRATION-STAGE1.md §4.6);
  * (b) packets queued for such a row leave no wake_events row, and the request
  *     epilogue starts no process and connects to nothing but the PHP peer's
  *     own peer_url (the live wake, which must keep working);
@@ -181,7 +181,7 @@ function storedMetadata(\PDO $pdo, string $interfaceId): array
     return \is_array($decoded) ? $decoded : [];
 }
 
-/** A legacy browser row's claim: its own column since Stage 1 (REGISTRATION-STAGE1.md §4.6). */
+/** A legacy browser row's claim: its own column since Stage 1 (archive/REGISTRATION-STAGE1.md §4.6). */
 function storedClaim(\PDO $pdo, string $interfaceId): ?string
 {
     $stmt = $pdo->prepare('SELECT claimed_identity_hash FROM interfaces WHERE interface_id = :i');
@@ -229,7 +229,7 @@ $browser = $storage->registerInterface('Retichat Web', 1000000, 500, [
 check('an ordinary registration logs nothing', $ignoredLines() === 0, (string) $ignoredLines());
 
 // A legacy browser: since Stage 1 only a browser row re-binds by its claim
-// (REGISTRATION-STAGE1.md §4.6), so it is the registrant that takes the
+// (archive/REGISTRATION-STAGE1.md §4.6), so it is the registrant that takes the
 // identity re-bind path.
 $identity = \bin2hex(\random_bytes(16));
 $registrantMetadata = [

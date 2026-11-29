@@ -188,7 +188,7 @@ go once every node has deployed past that commit, and an empty list is fine.
 
 Between the lint and the swap, every node builds the ref's schema against its
 live database: `php ~/reticulum-incoming/index.php migrate --project-root
-<live directory>` (REGISTRATION-STAGE1.md §13). It prints each object it builds
+<live directory>` (archive/REGISTRATION-STAGE1.md §13). It prints each object it builds
 and how long that took, records no schema version (the new code's first
 request does), and ignores a hang-up, since a dropped connection would roll an
 index build back. On MySQL and MariaDB each statement waits at most 2 s for its
@@ -378,7 +378,7 @@ nodes, with a peer exchange between the two commands, and pins the gate above;
 
 ## Signed registration (operators)
 
-The contract is `REGISTRATION-STAGE1.md`. Browsers (`client` `rns-js`) sign
+The contract is `archive/REGISTRATION-STAGE1.md`. Browsers (`client` `rns-js`) sign
 their registration with their identity's key; every other client registers as
 before.
 
