@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 
 import { Identity, KnownDestination, VirtualClock, msgpack, openRatchetStore, sealRatchetStore } from '../reticulum/index.js';
 import { concat, toHex } from '../reticulum/bytes.js';
+import * as bytes from '../reticulum/bytes.js';
 import { Context, MAX_SINGLE_PLAINTEXT, decodePacket, packetHash } from '../reticulum/packet.js';
 import { OutgoingResource, ReceiveWindow, ResourceFlag, encodeAdvertisement } from '../reticulum/resource.js';
 import { ActionWatch, ProgressWatch } from '../reticulum/watch.js';
@@ -52,6 +53,12 @@ function cut(from) {
 const contexts = (side) => side.iface.sent.map((s) => decodePacket(s.raw).context);
 
 // ---- §5.6 receiving -------------------------------------------------------------
+
+test('a str that starts with U+FEFF keeps it (the browser would drop it as a byte-order mark)', () => {
+  assert.equal(msgpack.decode(Uint8Array.of(0xa4, 0xef, 0xbb, 0xbf, 0x61)), '\ufeffa');
+  assert.equal(bytes.fromUtf8(Uint8Array.of(0xef, 0xbb, 0xbf, 0x62)), '\ufeffb');
+  assert.deepEqual(msgpack.decode(msgpack.encode('\ufeffc')), '\ufeffc');
+});
 
 test('msgpack reads and writes 256 levels unless told otherwise (a guard of ours)', () => {
   const nest = (n) => concat(new Uint8Array(n).fill(0x91), Uint8Array.of(0xc0));
