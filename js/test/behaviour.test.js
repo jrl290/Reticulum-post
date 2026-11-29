@@ -403,12 +403,24 @@ test('a request reported lost fails at once, unless asked not to; abandoned fail
     const p = await linked();
     cut(p.alice);
     const request = p.aliceLink.request('/nobody/home', null, options);
+    let delivered = 0;
+    request.on('delivered', () => delivered++);
     await settle(...p.all);
+    assert.equal(delivered, 1, 'handed on as a packet');
     p.alice.iface.sink.lost({ hashes: [p.alice.iface.sent.at(-1).hash], abandoned });
     await settle(...p.all);
-    if (fails) await assert.rejects(request.response, { code: 'lost' });
+    if (fails) await assert.rejects(request.response, { code: 'lost', unsent: false });
     else assert.equal(request.state, 'delivered');
   }
+  // One that never left says so.
+  const p = await linked();
+  cut(p.alice);
+  const request = p.aliceLink.request('/nobody/home', null);
+  await settle(...p.all);
+  const hash = p.alice.iface.sent.at(-1).hash;
+  p.alice.iface.sink.lost({ hashes: [hash], unsent: [hash] });
+  await settle(...p.all);
+  await assert.rejects(request.response, { code: 'lost', unsent: true, message: 'the request packet never left' });
 });
 
 test('the response watch logs a response not begun 5 s after delivery, once; exactly 5 s is within; slow logs nothing (Our rule §9.3, §2.7)', async () => {

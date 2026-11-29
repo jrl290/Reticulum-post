@@ -197,7 +197,9 @@ Options of `link.request(path, data, options)`:
 `timeout`, `lost`, `closed`, `not-up`, `too-large`, `refused` or `failed`.
 Also `id`, `idHex`, `path`, `state`, `sentAs` (`packet` or `resource`),
 `wait`, `upload` (the `OutgoingResource` of a request sent as one). Events
-`answered`, `failed`.
+`delivered` (handed on as a packet, or its Resource proved: the wait
+starts), `answered`, `failed`. A `lost` failure carries `unsent`: true when
+the packet never left the device (the interface's report, §5.7).
 
 ## Resources
 
