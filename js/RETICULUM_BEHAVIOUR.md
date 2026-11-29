@@ -690,9 +690,14 @@ initiators then take the link's MTU to be 500.
 3. The signature must check out with the destination's identity, over the
    fields above (with the signalling bytes when they were sent).
 
-A proof that fails any check never brings the link up. (Stock RNS, and the
-code this replaces, take no further proof for that attempt after one with a
-bad signature, and the attempt then waits out its time.)
+A proof that fails any check never brings the link up.
+
+**Our rule** (chosen for this description, 2026-11-29). A proof that fails a
+check is ignored, and the link stays pending: a valid proof that arrives later,
+before the attempt's wait ends (§8.9), still brings the link up. (Stock RNS,
+and the code this replaces, take no further proof for an attempt after one
+with a bad signature, so a single forged packet spoils the attempt, which then
+waits out its time. The other end sees no difference either way.)
 
 **The link key.** Both ends agree a shared secret from their own X25519
 private key for the link and the other end's public key for the link, and
@@ -723,6 +728,16 @@ When the responder receives the round-trip packet and can open it, it takes
 as the link's round trip the larger of the value received and its own
 measurement (from sending the proof to receiving this packet). The link is
 then up at the responder too, and its owner is told of the new link.
+
+**Before the round-trip packet.** Between sending its proof and receiving the
+round-trip packet, the responder's link is in its handshake. It takes only the
+round-trip packet and a close (§8.8) and drops every other packet on the link,
+keepalives included. Its owner has not been told of the link yet, so nothing
+could take a packet anyway: stock RNS, too, hands such a packet to nobody,
+and handles no request, response or Resource on a link that is not up. If the
+round-trip packet is lost, the initiator's pings then go unanswered, and the
+initiator closes the link when it goes stale (§8.7), which ends the handshake
+too.
 
 *Vector: `link_establishment`.*
 
@@ -805,6 +820,11 @@ measurements its interval can be the longer one: gated by it, every ping went
 unanswered until the initiator's stale time closed the link. Decided
 2026-10-01. Pinned by Retichat-js `link_keepalive.test.mjs`.
 
+This gate is the only place the responder uses the initiator's interval. Its
+own keepalive interval, from its own round trip (the larger of the two
+measurements, §8.3), sets everything else, its stale time included: twice its
+own interval, as in stock RNS.
+
 **Stale.** When nothing has been heard for the stale time, the link becomes
 stale. An initiator sends one more ping as it does. Any packet received on a
 stale link makes it active again; a proof alone does not.
@@ -825,8 +845,13 @@ Either end can close a link:
 
 A link that is closed, by either end or by a timeout, fails every request
 waiting on it (§9.3) and cancels every Resource it carries (§10.7). Its keys
-are forgotten. A link that is still pending is closed without sending
-anything.
+are forgotten.
+
+Only an initiator's link still waiting for its proof closes without sending
+anything: it has no key yet. Every other link sends the close when it closes,
+a responder's link in its handshake (§8.3) included, since it has the link key
+and the initiator may already take the link to be up. (Stock RNS does the
+same.)
 
 *Vector: `link_close`.*
 
