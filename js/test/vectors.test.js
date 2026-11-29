@@ -794,7 +794,7 @@ test('resource_compressed (§10.2, §10.10)', async () => {
   const header = unhex(V.link_data.initiator_to_responder.packet).subarray(0, 18);
   const advertisementPacket = bytes.concat(header, Uint8Array.of(Context.RESOURCE_ADVERTISEMENT), await key.seal(unhex(v.advertisement), new Uint8Array(16)));
 
-  // Today's web client refuses it.
+  // The web client refuses it, and says so once, naming the link.
   {
     const { bob } = await establishedPair({ bobOptions: { acceptLinks: true, resources: 'all' } });
     bob.random.fallback = true;
@@ -804,6 +804,13 @@ test('resource_compressed (§10.2, §10.10)', async () => {
     const packet = decodePacket(unhex(refusal));
     assert.equal(packet.context, Context.RESOURCE_REJECT);
     assert.equal(hex(await openLinkPacket(refusal)), hex(ad.hash));
+    bob.iface.deliver(advertisementPacket); // advertised again: refused again, not said again
+    await settle(bob.endpoint);
+    assert.equal(decodePacket(unhex(bob.iface.take()[0])).context, Context.RESOURCE_REJECT);
+    const said = bob.endpoint.log.lines.filter((l) => /Resource.*was refused/.test(l.message));
+    assert.equal(said.length, 1);
+    assert.equal(said[0].level, 'warn');
+    assert.match(said[0].message, new RegExp(`a data Resource on link ${V.link_establishment.link_id} was refused: it is compressed`));
   }
   // With a decompressor (James's decision is open), it is taken, checked and proved.
   {

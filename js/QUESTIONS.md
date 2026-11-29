@@ -1,9 +1,9 @@
 # Questions for the description
 
-Where `RETICULUM_BEHAVIOUR.md` or its vectors left the library to guess.
-Q1 to Q14 were answered on `one-repo` (merged into `browser-js` at
-`db8b4eb`); each entry says where, and what the library does now. Q15 and
-James's decision are still open.
+Where `RETICULUM_BEHAVIOUR.md`, `spec/POST.md` or the vectors left the
+library to guess. All fifteen are answered on `one-repo`: Q1 to Q14 at
+`db8b4eb`, Q15 at `cb18a86` (both merged into `browser-js`). Each entry says
+where, and what the library does now. Nothing is open.
 
 ## Answered
 
@@ -86,20 +86,25 @@ too.*
 Also in this merge, not asked: §5.6 now says why the browser does not check
 a received packet's transport id. *Nothing to change.*
 
-## Open
-
 **Q15. "Refused when it is queued, and reported lost" (spec/POST.md §14).**
-For a packet longer than the node takes, and for packets sent while the
-interface is down or stopped, this library's interface throws from its
-`send()`: the stack's send fails at once and the caller knows nothing of it
-left. The old client reported such packets lost afterwards, with `unsent`.
-Is a failure at once what §14 means? *For now: it throws; packets of an
-exchange that failed are reported lost as §14 says.* (With the description
-session.)
+Answered in `cb18a86`: a packet the interface cannot take (longer than the
+node takes, or handed over while the interface is down or stopped) fails its
+send at once, and nothing of it goes out; the description's §5.7 says the
+same. *As the library already did.* The same text lists the packets still
+queued when the interface is disconnected among those reported lost, marked
+as never sent. *Changed: the PostInterface now reports them, and the batch
+of a last exchange that failed after disconnect(), instead of only logging
+them.*
 
-**Compressed Resources** (James's decision). Until he decides, a compressed
-Resource is refused (`07`), as today's web client does. The receiver has one
-place for it: an `Endpoint` made with a `decompress(bytes, limit)` function
-takes compressed Resources, unpacks them with it (at most 64 MiB) and checks
-the result against the Resource hash. A test plays that path with a
-stand-in function.
+## Settled without a question
+
+**Compressed Resources.** James no longer needs to decide: stock LXMF 1.1.1
+does not compress messages for the browser, and §10.10 (`0421354`) now says
+which compressed Resources can still reach it (a large, compressible response
+from a request handler that was not registered without compression, such as
+the RFed node's). *The browser keeps refusing them (`07`), and now says each
+refusal once, naming the link and, for a response, the request it answers
+(James's rule that a dropped packet never goes unnoticed). The place for
+decompression stays: an `Endpoint` made with a `decompress(bytes, limit)`
+function would take them, unpack them (at most 64 MiB) and check the result
+against the Resource hash; a test plays that path with a stand-in.*

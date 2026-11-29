@@ -206,7 +206,10 @@ Also `id`, `idHex`, `path`, `state`, `sentAs` (`packet` or `resource`),
 `failed`.
 
 An advertisement that opens but is not a map of all eleven keys, or whose
-`t` is more than 3 × 1,048,575, closes the link (§10.3). The receiver's
+`t` is more than 3 × 1,048,575, closes the link (§10.3). A Resource the web
+client does not take (compressed, with metadata, or not encrypted, §10.10)
+is refused, and the refusal is logged once at `warn`, naming the link and,
+for a response, the request it answers. The receiver's
 window is a `ReceiveWindow` (§10.4); only its size carries over to the next
 Resource on the link.
 
@@ -268,12 +271,12 @@ Events: `registered`; `up`; `down` (reason), once per run of failures;
 `stopped` (a sentence for a person, spec §14 "Stops"), once; `lost` (`{
 hashes, abandoned, unsent, reason }`), as also reported to the endpoint.
 
-Where spec §14 says a packet is "refused when it is queued, and reported
-lost" (one longer than the node takes, or any packet while the interface is
-down or stopped), this interface throws from `send()`: the stack's send then
-fails at once with `too-long` or `no-interface`, and nothing of it was sent.
-Packets an exchange was carrying when it failed are reported lost as the
-spec says.
+A packet the interface cannot take (one longer than the node takes, or any
+packet while the interface is down or stopped) fails its send at once, as
+spec §14 says: `send()` throws, the stack's send fails with `too-long` or
+`no-interface`, and nothing of it went out. Packets an exchange was carrying
+when it failed are reported lost, and so are packets still queued when the
+interface is disconnected or stopped (marked `unsent`).
 
 ## Browsers
 

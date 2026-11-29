@@ -279,8 +279,9 @@ export class PostInterface extends Emitter {
     this._closed = true;
     const left = this._queue.splice(0);
     if (left.length > 0) {
+      // §14: still queued when the interface was disconnected: lost, and never sent.
       const why = this.isRegistered ? 'the exchange before them failed' : 'no session to send them in';
-      this.log('warn', `[post] ${left.length} packet(s) queued at disconnect() were not sent: ${why}`, {});
+      this._lose(left, `queued at disconnect() and not sent: ${why}`, { unsent: left });
     }
     this._unhookPage();
     this.goodbye();
@@ -391,7 +392,9 @@ export class PostInterface extends Emitter {
       if (!this._running) {
         const outcome = abort.signal.aborted ? 'aborted' : 'failed';
         if (this._closing && batch.entries.length > 0) {
-          this.log('warn', `[post] an exchange after disconnect() ${outcome === 'aborted' ? 'was ended by a check' : `failed (${error.message})`}: its ${batch.entries.length} packet(s) may not have reached the node`, {});
+          // §14: the batch of an exchange that failed is lost (it may have
+          // reached the node); one a check gave up on is lost, abandoned.
+          this._lose(batch.entries, outcome === 'aborted' ? 'an exchange after disconnect() was ended by a check' : `an exchange after disconnect() failed (${error.message})`, { abandoned: outcome === 'aborted' });
         }
         return outcome;
       }

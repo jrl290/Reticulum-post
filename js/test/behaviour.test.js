@@ -547,6 +547,32 @@ test('what the receiver takes: a request Resource without handlers is ignored; m
   assert.ok(contexts(p.bob).includes(Context.RESOURCE_REJECT));
 });
 
+test('a compressed response is refused, said once with the request it answers, and the request fails (§10.10)', async () => {
+  const p = await linked();
+  const request = p.aliceLink.request('/big/answer', null);
+  await settle(...p.all);
+  const ad = encodeAdvertisement({
+    transferSize: 1000,
+    dataSize: 5000,
+    partCount: 3,
+    hash: new Uint8Array(32).fill(5),
+    randomHash: new Uint8Array(4).fill(6),
+    originalHash: new Uint8Array(32).fill(5),
+    segment: 1,
+    segments: 1,
+    requestId: request.id,
+    flags: ResourceFlag.ENCRYPTED | ResourceFlag.COMPRESSED | ResourceFlag.RESPONSE,
+    hashmap: new Uint8Array(12),
+  });
+  await p.bob.endpoint.run(() => p.bobLink._sendEncrypted(Context.RESOURCE_ADVERTISEMENT, ad));
+  await advance(p.clock, 1, ...p.all);
+  await assert.rejects(request.response, { code: 'refused', message: /compressed/ });
+  const said = p.alice.endpoint.log.lines.filter((l) => /was refused/.test(l.message));
+  assert.equal(said.length, 1);
+  assert.match(said[0].message, new RegExp(`a response Resource, the response to the request ${request.idHex} for /big/answer, on link ${p.aliceLink.idHex} was refused: it is compressed`));
+  assert.ok(contexts(p.alice).includes(Context.RESOURCE_REJECT));
+});
+
 test('several Resources in flight on one link each take only their own parts (§10.5)', async () => {
   const p = await linked({ bobOptions: { acceptLinks: true, resources: 'all' } });
   const got = [];

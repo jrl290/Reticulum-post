@@ -245,6 +245,18 @@ test('a second 409 stale_challenge stops, and a challenge answered 404 registers
   }
 });
 
+test('at disconnect, a failed last exchange and what was still queued are reported lost (spec §14)', async () => {
+  const s = await setup();
+  await s.iface.start();
+  await waitFor(() => s.iface.isUp, 'up');
+  s.node.next.push({ path: '/reticulum/v1/interfaces/exchange', status: 500, json: { error: 'internal error', message: 'x' } });
+  s.iface.send(Uint8Array.of(1), 'in-the-exchange');
+  s.iface.send(Uint8Array.of(2), 'still-queued');
+  await s.iface.disconnect();
+  assert.deepEqual(s.lost.map((r) => [r.hashes, r.unsent]), [[['in-the-exchange'], []], [['still-queued'], ['still-queued']]]);
+  assert.throws(() => s.iface.send(Uint8Array.of(3), 'after'), { code: 'no-interface' });
+});
+
 test('the endpoint and the PostInterface together: a packet sent is carried, one received is taken in', async () => {
   const s = await setup();
   const endpoint = new Endpoint({ clock: s.clock, random: new ScriptedRandom({ fallback: true }).fn, log: quietLog() });

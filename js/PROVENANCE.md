@@ -68,6 +68,10 @@ After `one-repo` at `db8b4eb` was merged (the answers to the questions in
 the same merge; its changes were not read, and it was run with `--check`
 again (the vectors match, and the rules hold).
 
+After `one-repo` at `0421354` was merged: the changes to
+`js/RETICULUM_BEHAVIOUR.md` (§5.7, §10.10) and to `spec/POST.md` (§14), read
+as diffs of those two files.
+
 From Retichat-js `main` at `f550fcee9ade30c31cce7a238c322749115e2323`, again:
 `lib/rns/interfaces/post_interface.js` in full (our own code, which
 `post/post_interface.js` moves onto this library's types).

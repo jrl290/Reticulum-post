@@ -156,6 +156,7 @@ export class Link extends Emitter {
     this._incoming = new Map();
     this._transfers = new Map();
     this._judging = new Set();
+    this._refusalsSaid = new Set(); // Resources refused for what they are, said once each
     this._sent = new Map();
     this._resourceWindow = null;
     this._resourcePolicy = 'none';
@@ -790,13 +791,35 @@ export class Link extends Emitter {
 
   // ---- Resources (§10) ------------------------------------------------------
 
-  // What the web client takes today (§10.10): encrypted Resources; compressed
-  // ones only with a decompressor (James's decision is open); none with metadata.
-  _takes(ad) {
-    if (!(ad.flags & ResourceFlag.ENCRYPTED)) return false;
-    if (ad.flags & ResourceFlag.COMPRESSED && !this.endpoint.decompress) return false;
-    if (ad.flags & ResourceFlag.METADATA) return false;
-    return true;
+  // What the web client takes (§10.10): encrypted Resources; compressed ones
+  // only with a decompressor (the Endpoint's `decompress`, null today); none
+  // with metadata. Gives why a Resource is not taken, or null.
+  _notTakenBecause(ad) {
+    if (!(ad.flags & ResourceFlag.ENCRYPTED)) return 'it is not encrypted';
+    if (ad.flags & ResourceFlag.COMPRESSED && !this.endpoint.decompress) return 'it is compressed, and the browser does not unpack bzip2';
+    if (ad.flags & ResourceFlag.METADATA) return 'it carries metadata';
+    return null;
+  }
+
+  // A Resource the web client does not take is refused, and said once (a
+  // dropped packet must never go unnoticed, James): which link, and for a
+  // response which request it answers. Said again for no advertisement of the
+  // same Resource that comes again.
+  async _refuseNotTaken(ad, reason, kind, request = null) {
+    const hex = toHex(ad.hash);
+    if (!this._refusalsSaid.has(hex)) {
+      if (this._refusalsSaid.size >= 256) this._refusalsSaid.clear();
+      this._refusalsSaid.add(hex);
+      const answering = request ? `, the response to the request ${request.idHex} for ${request.path},` : '';
+      this.endpoint.log('warn', `a ${kind} Resource${answering} on link ${this.idHex} was refused: ${reason} (§10.10)`, {
+        link: this.idHex,
+        resource: hex,
+        size: ad.dataSize,
+        flags: ad.flags,
+        ...(request ? { request: request.idHex, path: request.path } : {}),
+      });
+    }
+    return this._refuse(ad.hash);
   }
 
   async _refuse(hash) {
@@ -832,7 +855,9 @@ export class Link extends Emitter {
     const isResponse = !isRequest && ad.requestId !== null && (ad.flags & ResourceFlag.RESPONSE) !== 0;
     if (isRequest) {
       if (!this._hasHandlers()) return;
-      if (ad.dataSize > this.maxRequestSize || !this._takes(ad)) return this._refuse(ad.hash);
+      if (ad.dataSize > this.maxRequestSize) return this._refuse(ad.hash);
+      const notTaken = this._notTakenBecause(ad);
+      if (notTaken) return this._refuseNotTaken(ad, notTaken, 'request');
       return this._take(ad, new IncomingTransfer(this, ad, 'request', null));
     }
     if (isResponse) {
@@ -843,10 +868,11 @@ export class Link extends Emitter {
         request._begins();
         return request._fail('too-large', `the response of ${ad.dataSize} bytes is over the ${request.maxResponseSize} the request takes`);
       }
-      if (!this._takes(ad)) {
-        await this._refuse(ad.hash);
+      const notTaken = this._notTakenBecause(ad);
+      if (notTaken) {
+        await this._refuseNotTaken(ad, notTaken, 'response', request);
         request._begins();
-        return request._fail('refused', 'the response came as a Resource the browser does not take');
+        return request._fail('refused', `the response came as a Resource the browser does not take: ${notTaken}`);
       }
       request._begins();
       request.transfer = new IncomingTransfer(this, ad, 'response', request);
@@ -854,7 +880,8 @@ export class Link extends Emitter {
     }
     const policy = this.resources;
     if (policy === 'all') {
-      if (!this._takes(ad)) return this._refuse(ad.hash);
+      const notTaken = this._notTakenBecause(ad);
+      if (notTaken) return this._refuseNotTaken(ad, notTaken, 'data');
       return this._take(ad, new IncomingTransfer(this, ad, 'data', null));
     }
     if (typeof policy !== 'function') return; // 'none': the advertisement is ignored
@@ -867,7 +894,9 @@ export class Link extends Emitter {
           this.endpoint._background('taking a Resource', async () => {
             this._judging.delete(hex);
             if (!this.isUp || this._incoming.has(hex)) return;
-            if (!take || !this._takes(ad)) return this._refuse(ad.hash);
+            if (!take) return this._refuse(ad.hash);
+            const notTaken = this._notTakenBecause(ad);
+            if (notTaken) return this._refuseNotTaken(ad, notTaken, 'data');
             return this._take(ad, new IncomingTransfer(this, ad, 'data', null));
           }),
         (error) => {
