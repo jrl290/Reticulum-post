@@ -109,6 +109,7 @@ export class SentPacket extends Emitter {
     if (this.state === 'proved' || this.state === 'forgotten') return;
     this.state = 'forgotten';
     this.endpoint._sent.delete(toHex(this.truncatedHash || new Uint8Array(0)));
+    this.endpoint._forgetOutbound(this.hash);
     if (this.watch) this.watch.cancel();
     this._reject(new ReticulumError('cancelled', 'no longer waiting for the proof'));
   }
@@ -125,6 +126,7 @@ export class SentPacket extends Emitter {
     if (!(await this.destination.identity.verify(this.hash, signature))) return false;
     this.state = 'proved';
     this.endpoint._sent.delete(toHex(this.truncatedHash));
+    this.endpoint._forgetOutbound(this.hash);
     if (this.watch) this.watch.succeeded();
     this.emit('proved', this);
     this._resolve(this);
@@ -346,16 +348,26 @@ export class Endpoint extends Emitter {
    * Attaches the one interface (the PostInterface of `spec/`). It must have
    * `send(raw, hashHex)`, which takes a packet into its queue in the order
    * given or throws when it cannot, and `connect(sink)`, after which it
-   * calls `sink.receive(raw)` for each packet it receives and
-   * `sink.lost({ hashes, abandoned })` for packets it had accepted that will
-   * never leave (full packet hashes, hex; §5.7).
+   * calls `sink.receive(raw)` for each packet it receives,
+   * `sink.lost({ hashes, abandoned, unsent })` for packets it had accepted
+   * that will never leave (full packet hashes, hex; §5.7), and
+   * `sink.carried(hashes)` for packets its node has taken.
    */
   attach(iface) {
     this.interface = iface;
     iface.connect({
       receive: (raw) => this.receive(raw),
       lost: (report) => this.lost(report),
+      carried: (hashes) => this.carried(hashes),
     });
+  }
+
+  /**
+   * The interface's report that its node took these packets (full hashes,
+   * hex): they can no longer be reported lost, so nothing waits for that.
+   */
+  carried(hashes) {
+    for (const hex of hashes || []) this._outbound.delete(hex);
   }
 
   /** Hands the stack one received packet. */

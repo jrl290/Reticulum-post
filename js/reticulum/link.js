@@ -448,7 +448,7 @@ export class Link extends Emitter {
       request.sentAs = 'packet';
       this._requests.set(request.idHex, request);
       try {
-        await this._put(raw, (report) => request._lost(report));
+        request.packetHash = await this._put(raw, (report) => request._lost(report));
       } catch (error) {
         return request._fail(error.code || 'no-interface', error.message);
       }
@@ -791,7 +791,8 @@ export class Link extends Emitter {
         return request._fail('refused', 'the response came as a Resource the browser does not take');
       }
       request._begins();
-      return this._take(ad, new IncomingTransfer(this, ad, 'response', request));
+      request.transfer = new IncomingTransfer(this, ad, 'response', request);
+      return this._take(ad, request.transfer);
     }
     const policy = this.resources;
     if (policy === 'all') {

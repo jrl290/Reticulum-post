@@ -134,7 +134,9 @@ function fourBytesKey(b) {
  * rejected, timeout, closed.
  */
 export class OutgoingResource extends Emitter {
-  constructor(link, data, { kind = 'data', requestId = null, advertisementWait = null } = {}) {
+  // `split` ({ segment, segments, originalHash, totalSize }) is for tests that
+  // play a stock sender: the browser itself never sends a split Resource.
+  constructor(link, data, { kind = 'data', requestId = null, advertisementWait = null, split = null } = {}) {
     super();
     if (data.length > MAX_SEGMENT) throw new ReticulumError('too-long', `the browser sends at most ${MAX_SEGMENT} bytes as one Resource (§10.8)`);
     this.link = link;
@@ -142,6 +144,7 @@ export class OutgoingResource extends Emitter {
     this.kind = kind; // data, request, response
     this.requestId = requestId;
     this.advertisementWait = advertisementWait;
+    this.split = split;
     this.state = 'preparing'; // preparing, advertised, transferring, awaiting-proof, complete, failed
     this.hash = null;
     this.hashHex = null;
@@ -162,6 +165,7 @@ export class OutgoingResource extends Emitter {
 
   get flags() {
     let f = ResourceFlag.ENCRYPTED;
+    if (this.split) f |= ResourceFlag.SPLIT;
     if (this.kind === 'request') f |= ResourceFlag.REQUEST;
     if (this.kind === 'response') f |= ResourceFlag.RESPONSE;
     return f;
@@ -202,15 +206,16 @@ export class OutgoingResource extends Emitter {
 
   /** The advertisement's plaintext (§10.3). */
   advertisement() {
+    const split = this.split;
     return encodeAdvertisement({
       transferSize: this.stream.length,
-      dataSize: this.data.length,
+      dataSize: split ? split.totalSize : this.data.length,
       partCount: this.parts.length,
       hash: this.hash,
       randomHash: this.randomHash,
-      originalHash: this.hash,
-      segment: 1,
-      segments: 1,
+      originalHash: split && split.originalHash ? split.originalHash : this.hash,
+      segment: split ? split.segment : 1,
+      segments: split ? split.segments : 1,
       requestId: this.requestId,
       flags: this.flags,
       hashmap: concat(...this.mapHashes.slice(0, HASHMAP_BLOCK)),
@@ -445,6 +450,8 @@ export class IncomingTransfer extends Emitter {
     this._watch.stop();
     this.link._transfers.delete(this.originalHashHex);
     if (this.current) this.current._fail(error.code, error.message, { quiet: true });
+    // §9.3: a response whose transfer fails fails its request at once.
+    if (this.request) this.request._fail(error.code === 'closed' ? 'closed' : 'failed', `the response transfer failed: ${error.message}`);
     this.emit('failed', error);
     this._reject(error);
   }

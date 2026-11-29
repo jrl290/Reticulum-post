@@ -61,6 +61,11 @@ export class MemoryInterface {
     this.peer = null;
     this.refuse = false;
     this.autoDeliver = false;
+    /** With a clock, each delivery to the peer takes this many seconds of its time. */
+    this.latency = 0;
+    this.clock = null;
+    /** A packet for which this says true is sent but never delivered. */
+    this.drop = null;
   }
 
   connect(sink) {
@@ -70,9 +75,11 @@ export class MemoryInterface {
   send(raw, hashHex) {
     if (this.refuse) throw new Error('the interface is down');
     this.sent.push({ raw: raw.slice(), hash: hashHex });
-    if (this.autoDeliver && this.peer) {
+    if (this.autoDeliver && this.peer && !(this.drop && this.drop(raw))) {
       const copy = raw.slice();
-      queueMicrotask(() => this.peer.sink.receive(copy));
+      const peer = this.peer;
+      if (this.latency > 0 && this.clock) this.clock.after(this.latency, () => peer.sink.receive(copy));
+      else queueMicrotask(() => peer.sink.receive(copy));
     }
   }
 
@@ -105,12 +112,15 @@ export function quietLog() {
   return log;
 }
 
-/** Joins two memory interfaces so each delivers what it sends to the other. */
-export function join2(a, b) {
+/** Joins two memory interfaces so each delivers what it sends to the other, `latency` seconds later. */
+export function join2(a, b, latency = 0) {
   a.iface.peer = b.iface;
   b.iface.peer = a.iface;
-  a.iface.autoDeliver = true;
-  b.iface.autoDeliver = true;
+  for (const side of [a, b]) {
+    side.iface.autoDeliver = true;
+    side.iface.latency = latency;
+    side.iface.clock = side.clock;
+  }
 }
 
 /** Waits until every endpoint is idle and no delivery is in flight. */
@@ -133,6 +143,7 @@ export async function settle(...endpoints) {
 /** Moves virtual time forward by `seconds`, firing timers in order and letting the endpoints act on each. */
 export async function advance(clock, seconds, ...endpoints) {
   const end = clock.now() + seconds;
+  await settle(...endpoints);
   for (;;) {
     const due = clock.nextDue();
     if (due === null || due > end) break;

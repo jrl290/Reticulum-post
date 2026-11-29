@@ -75,6 +75,8 @@ export class PendingRequest extends Emitter {
     /** queued, sent, uploading, delivered, receiving, answered, failed */
     this.state = 'queued';
     this.sentAs = null; // 'packet' or 'resource'
+    this.packetHash = null; // the full hash of the request packet, when sent as one
+    this.transfer = null; // the IncomingTransfer of a response sent as a Resource
     this._timer = null;
     this._watch = null;
     this.response = new Promise((resolve, reject) => {
@@ -150,6 +152,7 @@ export class PendingRequest extends Emitter {
     this._begins();
     this.state = 'answered';
     this.link._requests.delete(this.idHex);
+    this.link.endpoint._forgetOutbound(this.packetHash);
     this.emit('answered', unpacked.items[1]);
     this._resolve({ data: unpacked.items[1], raw: unpacked.dataRaw, request: this });
   }
@@ -161,7 +164,10 @@ export class PendingRequest extends Emitter {
     this._watch = null;
     this.state = 'failed';
     if (this.idHex) this.link._requests.delete(this.idHex);
+    this.link.endpoint._forgetOutbound(this.packetHash);
     const error = new ReticulumError(code, message);
+    // Our rule (§9.3): the segments of a response already received are dropped.
+    if (this.transfer) this.transfer._fail(error);
     this.emit('failed', error);
     this._reject(error);
   }
