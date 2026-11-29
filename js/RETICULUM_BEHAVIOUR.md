@@ -990,7 +990,7 @@ parts it lacks, window by window, and proves the whole when it has it.
 | a map hash | 4 bytes |
 | map hashes in one advertisement or hashmap update | at most 74: ⌊(431 − 134) / 4⌋, where 134 bytes of an advertisement are not hashmap |
 | the largest segment | 1,048,575 bytes (1 MiB − 1) of data |
-| the largest advertised transfer | 3 × 1,048,575 bytes; an advertisement claiming more is not valid (stock RNS closes the link on an advertisement it cannot read) |
+| the largest transfer an advertisement may name | `t`, the transfer size, at most 3 × 1,048,575 bytes (§10.3) |
 
 ### 10.2 Preparing the data
 
@@ -1052,13 +1052,19 @@ The flags:
 The receiver works out the number of parts itself, as `t` divided by 464,
 rounded up.
 
+**An advertisement that is not valid.** One whose token does not open is
+dropped, like any link packet whose token does not open. One that opens but is
+not a msgpack map holding all eleven keys, or whose `t` is more than
+3 × 1,048,575, closes the link (§8.8), as stock RNS does: the other end is
+broken, and nothing more on that link can be trusted. (`d` has no limit of
+its own here; the sizes a link takes are in §10.9.)
+
 *Vectors: `resource_small`, `resource_hashmap_update`, `resource_split`.*
 
 ### 10.4 Asking for parts, and hashmap updates
 
 The receiver keeps a **window**: how many parts it asks for at a time. It
-asks for the first missing parts it knows the map hashes of, up to the
-window, with data on the link, context `03`, encrypted. The plaintext:
+asks with data on the link, context `03`, encrypted. The plaintext:
 
 | Field | Length | Content |
 |---|---|---|
@@ -1067,8 +1073,21 @@ window, with data on the link, context `03`, encrypted. The plaintext:
 | Resource hash | 32 | |
 | map hashes wanted | 4 each | the parts asked for |
 
-When it has every part asked for, it asks again, with a window one larger,
-until all parts are in.
+**Which parts a request names.** The receiver looks at as many parts in a
+row as the window, starting at the first part it lacks (the first after the
+parts it holds without a gap). It names each of them it lacks and knows the
+map hash of. At the first one whose map hash it does not know yet, it stops,
+and the request says `ff`, with the map hash of the last part it does know.
+So a window that ends exactly on the last map hash it knows makes a request
+without `ff`, and the request after it names no part and says only `ff`.
+
+**When it asks.** When every part a request named has come, it asks again,
+with the window grown as below, until all parts are in. After a request that
+says `ff`, it asks for nothing more until the hashmap update has come, even
+when every part named has come; the update's arrival makes the next request
+at once, naming, within the window, any part still missing. When parts do
+not come in time (§10.10) it asks again, and a request it makes then says
+`ff` again if the map hashes are still not known.
 
 The sender answers a request by sending each part named, as it is, in a
 packet of its own (§10.5). When the request says `ff`, the sender also sends
@@ -1082,7 +1101,11 @@ receiver files them by block number, then asks for parts again.
 
 **The window.** The receiver keeps the window between a floor and a ceiling.
 The window starts at 4, or at the window the previous Resource received on
-the same link ended with; the floor starts at 2 and the ceiling at 10.
+the same link ended with. Only the window carries over: for every Resource the
+floor starts at 2, the ceiling at 10, and the counts of fast and very slow
+rounds below at 0. A window carried over above the ceiling does not grow; it
+shrinks only when parts do not come in time, until fast rounds lift the
+ceiling again.
 
 - Each time every part asked for has come, the window grows by one if it is
   below the ceiling, and the floor rises by one if the window is then more
@@ -1092,13 +1115,20 @@ the same link ended with; the floor starts at 2 and the ceiling at 10.
   ceiling shrinks by one, and by one more if it is still more than 3 above
   the window. Either way the receiver then asks again for what is still
   missing.
-- The receiver measures the rate of each round in two ways: the request and
-  the first part that answers it, over the time between them; and all the
-  parts of the round, over the time from the request to the last of them.
-  Each measure above 6,250 bytes a second (50 kbit/s) counts as a fast round,
-  and after 4 fast rounds the ceiling becomes 75. A round whose parts came at
-  less than 250 bytes a second, before any fast round, counts as very slow,
-  and after 2 of those the ceiling becomes 4.
+- The receiver measures each round's rate twice:
+  1. when the first part answering a request arrives: the whole request
+     packet as sent and that part's whole packet as received, headers
+     included, over the time from sending the request to receiving the part;
+  2. when every part the request named has come: the data of the parts that
+     came in that round, over the time from sending the request to receiving
+     the last of them.
+
+  A measure is taken only when some time has passed; with none, there is no
+  measure. Each measure above 6,250 bytes a second (50 kbit/s) adds one to
+  the count of fast rounds, so one round can add two; when the count reaches
+  4, the ceiling becomes 75. A second measure below 250 bytes a second, while
+  the count of fast rounds is 0, adds one to the count of very slow rounds;
+  when that reaches 2, the ceiling becomes 4.
 
 The window only ever changes the receiver's requests; nothing about it is
 sent.
@@ -1164,6 +1194,12 @@ sender advertises the next segment once the previous one is proved.
 
 The receiver puts the segments' data together in order. The whole has arrived
 when the segment numbered `l` is complete.
+
+Between two segments the receiver keeps the segments it has and waits for the
+next segment's advertisement, with no limit of its own: they wait until the
+next segment comes or the link closes, as in stock RNS. For a response, the
+request's own wait applies (§9.3); for every split Resource, the watch of
+§10.10 logs a silence longer than 5 seconds.
 
 The browser receives split Resources. It sends at most 1,048,575 bytes as one
 Resource and never sends a split one.
