@@ -390,7 +390,8 @@ The context byte says what a packet is for. The packet types are in the flags.
 | header, one address | 19 | 2 + 16 + 1 |
 | header, with a transport id | 35 | 2 + 16 + 16 + 1 |
 | the most data a packet carries | 464 | 500 − 35 − 1: room for the larger header and one byte of access code |
-| the most plaintext in one packet encrypted to an identity | 383 | ⌊(464 − 48 − 32) / 16⌋ × 16 − 1 |
+| RNS's figure for the plaintext of one packet encrypted to an identity, with room for a transport id and an access code | 383 | ⌊(464 − 48 − 32) / 16⌋ × 16 − 1 |
+| the most plaintext such a packet carries with its one address (§7.1) | 399 | ⌊(500 − 19 − 48 − 32) / 16⌋ × 16 − 1 |
 | the most plaintext in one link packet (the link MDU) | 431 | ⌊(500 − 1 − 19 − 48) / 16⌋ × 16 − 1 |
 | a Resource part | 464 | §10.2 |
 
@@ -608,8 +609,12 @@ A packet to someone else's single destination:
 - its data is the plaintext encrypted to the destination's identity, to the
   newest ratchet remembered for it if there is one (§3.2).
 
-The plaintext can be at most 383 bytes. The sender keeps the packet's full
-hash, to match a proof (§7.4).
+The packet must fit the MTU, so with its one address the plaintext can be at
+most 399 bytes (§5.3). The 383 of §5.3 is not the limit: stock RNS checks
+only the MTU when it makes a packet, and stock LXMF puts up to 391 bytes of
+plaintext in one (Retichat-js `LXMF_BEHAVIOUR.md` §5.3, vector
+`message_opportunistic_largest`), so the browser sends and takes packets of
+that size. The sender keeps the packet's full hash, to match a proof (§7.4).
 
 *Vector: `single_packet`.*
 
