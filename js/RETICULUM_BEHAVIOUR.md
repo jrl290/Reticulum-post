@@ -479,8 +479,10 @@ path table, and its node does not need one.)
 The interface carries packets to the node in the order the stack gives them
 (`spec/`).
 
-The interface can report later that packets it had accepted will never leave,
-because the exchange that was to carry them failed. It names each such packet
+The interface can refuse a packet when it is handed over (`spec/POST.md`
+§14): the send then fails at once and nothing goes out, as a send on a closed
+link does (§8.4). It can also report later that packets it had accepted will
+never leave, because the exchange that was to carry them failed. It names each such packet
 by its full hash (`spec/` calls this "lost"). What the stack does with the
 report is in §8.9 (link requests) and §9.3 (requests).
 
@@ -1318,10 +1320,17 @@ Resource. Pinned by Retichat-js `bulk_transfer_rule.test.mjs`.
 
 - encrypted Resources, split or not, carrying data, requests or responses;
 - it **refuses** a compressed Resource (flag `02`): browsers have no built-in
-  bzip2. A stock sender compresses whenever bzip2 helps, so a compressible
-  Resource from stock RNS fails at the browser. The format above is complete
-  should the browser take them: decompress with bzip2, and give up on a
-  stream that does not end, or that grows past 64 MiB;
+  bzip2. Stock RNS compresses a Resource whenever bzip2 makes it smaller,
+  unless the sender says not to. Stock LXMF 1.1.1 says not to for a recipient
+  whose announce lists no compression support, and the web client's lists
+  none (Retichat-js `LXMF_BEHAVIOUR.md`), so LXMF messages reach it
+  uncompressed. A response from a request handler is compressed unless the
+  handler was registered without compression, and the RFed node's handlers
+  are not; so a large response that bzip2 can shrink would reach the browser
+  compressed, and fail. (Encrypted data, such as propagated messages, does not
+  shrink.) The format above is complete should the browser take them:
+  decompress with bzip2, and give up on a stream that does not end, or that
+  grows past 64 MiB;
 - it refuses a Resource with metadata (flag `20`).
 
 The advertisement it refuses gets a refusal (context `07`).
