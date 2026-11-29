@@ -72,6 +72,17 @@ After `one-repo` at `0421354` was merged: the changes to
 `js/RETICULUM_BEHAVIOUR.md` (§5.7, §10.10) and to `spec/POST.md` (§14), read
 as diffs of those two files.
 
+After `one-repo` at `d996aed` was merged (the gateway finding, L8 of
+Retichat-js's LXMF questions): the changes to `js/RETICULUM_BEHAVIOUR.md`
+(§5.3, §5.6) and `spec/POST.md` (§2, the registration answers of §4.6,
+§10.2), read as diffs of those files; the changes to
+`python/RNS/Interfaces/PostInterface.py` and
+`python/check_postinterface_152.py` (a14d925), and to `php/src/index.php`
+and `php/src/config.template.toml` (2e4e6db), read as diffs. To see which
+PostInterface stock `rnsd` loads, `rnsd` was started on a config whose
+interface folder was empty, then on one holding our file, and its log read;
+`.venv`'s RNS folder was not opened.
+
 From Retichat-js `main` at `f550fcee9ade30c31cce7a238c322749115e2323`, again:
 `lib/rns/interfaces/post_interface.js` in full (our own code, which
 `post/post_interface.js` moves onto this library's types).

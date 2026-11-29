@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 
 import { Identity, KnownDestination, VirtualClock, msgpack, openRatchetStore, sealRatchetStore } from '../reticulum/index.js';
 import { concat, toHex } from '../reticulum/bytes.js';
-import { Context, decodePacket, packetHash } from '../reticulum/packet.js';
+import { Context, MAX_SINGLE_PLAINTEXT, decodePacket, packetHash } from '../reticulum/packet.js';
 import { OutgoingResource, ReceiveWindow, ResourceFlag, encodeAdvertisement } from '../reticulum/resource.js';
 import { ActionWatch, ProgressWatch } from '../reticulum/watch.js';
 import { MemoryStore, ScriptedRandom, VECTORS as V, advance, join2, makeEndpoint, settle, unhex } from './helpers.js';
@@ -61,6 +61,37 @@ test('msgpack reads and writes 256 levels unless told otherwise (a guard of ours
   assert.throws(() => msgpack.decode(nest(494), { maxDepth: 493 }), /nested too deeply/);
   assert.throws(() => msgpack.encode(deep), /nested too deeply/);
   assert.deepEqual(msgpack.encode(deep, { maxDepth: 493 }), nest(493));
+});
+
+test('the browser takes every packet its node delivers up to 516 bytes, one with a transport id too, and drops none for its size (§5.6)', async () => {
+  const p = await pair({ latency: 0 });
+  cut(p.alice);
+  // A transport node passing a packet on toward the browser: header 2, its 16-byte transport id inserted.
+  const withTransportId = (raw) => concat(Uint8Array.of(raw[0] | 0x50, raw[1]), new Uint8Array(16).fill(0xee), raw.subarray(2));
+  // The largest packet to one address, 499 bytes, and another as 515 with a transport id.
+  const got = [];
+  p.dest.on('packet', (r) => got.push(r));
+  await p.alice.endpoint.send(p.dest.hash, new Uint8Array(MAX_SINGLE_PLAINTEXT).fill(1));
+  await p.alice.endpoint.send(p.dest.hash, new Uint8Array(MAX_SINGLE_PLAINTEXT).fill(2));
+  const [plain, other] = p.alice.iface.sent.map((x) => x.raw);
+  assert.equal(plain.length, 499);
+  p.bob.iface.deliver(plain);
+  p.bob.iface.deliver(withTransportId(other));
+  // An announce of 500 bytes, Reticulum's MTU, as 516 with a transport id: the largest the node delivers.
+  const heard = [];
+  p.bob.endpoint.on('announce', (a) => heard.push(a));
+  const aliceDest = await p.alice.endpoint.addDestination(await Identity.create(), 'test.big', {});
+  await aliceDest.announce(new Uint8Array(0));
+  const bare = p.alice.iface.sent.at(-1).raw.length;
+  await aliceDest.announce(new Uint8Array(500 - bare).fill(3));
+  const announce = p.alice.iface.sent.at(-1).raw;
+  assert.equal(announce.length, 500);
+  assert.equal(withTransportId(announce).length, 516);
+  p.bob.iface.deliver(withTransportId(announce));
+  await settle(p.bob.endpoint);
+  assert.deepEqual(got.map((r) => [r.plaintext.length, r.plaintext[0]]), [[MAX_SINGLE_PLAINTEXT, 1], [MAX_SINGLE_PLAINTEXT, 2]]);
+  assert.equal(heard.length, 1, 'the 516-byte announce is taken');
+  assert.equal(heard[0].appData.length, 500 - bare);
 });
 
 test('receiving drops a packet with an access code, too short, or of 128 hops or more (§5.6)', async () => {

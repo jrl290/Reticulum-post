@@ -276,9 +276,13 @@ hashes, abandoned, unsent, reason }`), as also reported to the endpoint.
 A packet the interface cannot take (one longer than the node takes, or any
 packet while the interface is down or stopped) fails its send at once, as
 spec §14 says: `send()` throws, the stack's send fails with `too-long` or
-`no-interface`, and nothing of it went out. Packets an exchange was carrying
-when it failed are reported lost, and so are packets still queued when the
-interface is disconnected or stopped (marked `unsent`).
+`no-interface`, and nothing of it went out. What the node takes is
+`maxPacketBytes`: its registration answer's `max_packet_bytes`, and
+`PostInterface.MAX_PACKET_BYTES`, 516, until it says (spec §2). A packet the
+browser writes is at most 500 bytes, and the browser takes every packet the
+node delivers, up to 516, whatever its size (R§5.6). Packets an exchange was
+carrying when it failed are reported lost, and so are packets still queued
+when the interface is disconnected or stopped (marked `unsent`).
 
 ## Browsers
 

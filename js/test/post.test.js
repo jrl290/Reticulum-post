@@ -59,6 +59,7 @@ class FakeNode {
     this.token = 'ab'.repeat(32);
     this.interfaceId = 'cd'.repeat(16);
     this.registrations = 0;
+    this.maxPacketBytes = 516; // what the registration answer says; undefined says nothing
     this.fetch = (url, init) => this._answer(url, init);
   }
 
@@ -88,7 +89,7 @@ class FakeNode {
         session_token_encrypted: toHex(encrypted),
         idle_exchange_interval_ms: 1000,
         max_batch_packets: 64,
-        max_packet_bytes: 512,
+        max_packet_bytes: this.maxPacketBytes,
       });
     }
     if (path.endsWith('/exchange')) {
@@ -157,9 +158,26 @@ test('registers signed, carries packets up in order, delivers and acknowledges (
   assert.equal(new Set(uploads).size, uploads.length);
   assert.ok(s.node.calls.filter((c) => c.path.endsWith('/exchange') && !c.body.packets.length).every((c) => c.body.batch_id === undefined), 'a batch id goes only with packets');
   assert.deepEqual(s.carried, ['h1', 'h2']);
-  // An oversized packet is refused when it is queued.
-  assert.throws(() => s.iface.send(new Uint8Array(513), 'big'), { code: 'too-long' });
+  // A packet longer than the node takes is refused when it is queued; one of its size is taken.
+  s.iface.send(new Uint8Array(516), 'h3');
+  assert.throws(() => s.iface.send(new Uint8Array(517), 'big'), { code: 'too-long' });
+  await waitFor(() => s.node.uploads.length === 3, 'the 516-byte upload');
   await s.iface.disconnect();
+});
+
+test("the interface refuses only packets over the node's max_packet_bytes: 516 until it says (spec §2, §14; R§5.3)", async () => {
+  assert.equal(PostInterface.MAX_PACKET_BYTES, 516);
+  for (const [says, limit] of [[600, 600], [400, 400], [undefined, 516]]) {
+    const s = await setup();
+    assert.equal(s.iface.maxPacketBytes, 516, 'before registering');
+    s.node.maxPacketBytes = says;
+    await s.iface.start();
+    await waitFor(() => s.iface.isUp, 'up');
+    assert.equal(s.iface.maxPacketBytes, limit, `the node says ${says}`);
+    s.iface.send(new Uint8Array(limit), 'at the limit');
+    assert.throws(() => s.iface.send(new Uint8Array(limit + 1), 'over'), { code: 'too-long' });
+    await s.iface.disconnect();
+  }
 });
 
 test('a failed exchange reports its packets lost and backs off 2 s, then 4 s; any success resets it (spec §14)', async () => {

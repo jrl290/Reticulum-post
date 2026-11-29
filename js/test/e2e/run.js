@@ -21,7 +21,8 @@
 // No RNS instance ever uses ~/.reticulum.
 
 import { spawn } from 'node:child_process';
-import { cpSync, createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { cpSync, createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync, copyFileSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
@@ -186,6 +187,22 @@ function servePage(port, peer, nodeUrl) {
   return { server, result };
 }
 
+// rnsd has no PostInterface of its own: started with its config folder's
+// interfaces/ empty, it logs that it "Could not locate external interface
+// module" there, and loads none. So the one it runs is the copy put there.
+// This checks that copy against the source, and rnsd's log for loading it.
+function checkPostInterfaceLoaded(rnsdDir, source) {
+  const copy = path.join(rnsdDir, 'interfaces', 'PostInterface.py');
+  const digest = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
+  if (digest(copy) !== digest(source)) throw new Error(`rnsd's PostInterface.py is not a copy of ${source}`);
+  const log = readFileSync(path.join(work, 'rnsd.log'), 'utf8');
+  const from = log.split('\n').map((l) => /Loading external interface "PostInterface\.py" from "([^"]+)"/.exec(l)).find(Boolean);
+  if (!from || realpathSync(from[1]) !== realpathSync(path.dirname(copy))) {
+    throw new Error("rnsd's log does not show it loading PostInterface.py from its own config folder");
+  }
+  console.log(`rnsd: loaded PostInterface.py from its config folder, a copy of ${source} (sha256 ${digest(copy).slice(0, 12)}…)`);
+}
+
 async function main() {
   console.log(`work folder: ${work}`);
   const [phpPort, tcpPort, pagePort] = [await freePort(), await freePort(), await freePort()];
@@ -243,6 +260,7 @@ async function main() {
     return h && h.php_interface_registry.summary.online >= 1;
   });
   console.log('rnsd: registered at the PHP node');
+  checkPostInterfaceLoaded(rnsdDir, path.join(repo, 'python', 'RNS', 'Interfaces', 'PostInterface.py'));
 
   // The stock RNS peer.
   const peerProcess = start('peer', path.join(venv, 'bin', 'python'), ['-I', path.join(here, 'peer.py'), path.join(work, 'peer'), String(tcpPort)], { stdin: true, stdout: true });
