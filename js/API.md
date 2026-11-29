@@ -220,8 +220,10 @@ together): `kind` (`data`, `request`, `response`), `size`, `segments`,
 
 ## msgpack
 
-`msgpack.encode(value)`, `msgpack.decode(bytes, { wrapFloats })`,
-`msgpack.decodeAt(bytes, offset)`. `Uint8Array` is bin and strings are str;
+`msgpack.encode(value, { maxDepth })`, `msgpack.decode(bytes, { wrapFloats,
+maxDepth })`, `msgpack.decodeAt(bytes, offset, options)`. `maxDepth` is the
+deepest value read or written, the top value at depth 0: 256 unless given,
+a guard of ours, since the description sets no limit. `Uint8Array` is bin and strings are str;
 whole numbers take their smallest form; `msgpack.float64(x)` writes float64
 even for a whole number; `msgpack.raw(bytes)` places bytes that are already
 msgpack; maps keep insertion order; maps read back as `Map`. A str whose

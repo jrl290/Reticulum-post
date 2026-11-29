@@ -53,6 +53,16 @@ const contexts = (side) => side.iface.sent.map((s) => decodePacket(s.raw).contex
 
 // ---- §5.6 receiving -------------------------------------------------------------
 
+test('msgpack reads and writes 256 levels unless told otherwise (a guard of ours)', () => {
+  const nest = (n) => concat(new Uint8Array(n).fill(0x91), Uint8Array.of(0xc0));
+  msgpack.decode(nest(256));
+  assert.throws(() => msgpack.decode(nest(257)), /nested too deeply/);
+  const deep = msgpack.decode(nest(493), { maxDepth: 493 });
+  assert.throws(() => msgpack.decode(nest(494), { maxDepth: 493 }), /nested too deeply/);
+  assert.throws(() => msgpack.encode(deep), /nested too deeply/);
+  assert.deepEqual(msgpack.encode(deep, { maxDepth: 493 }), nest(493));
+});
+
 test('receiving drops a packet with an access code, too short, or of 128 hops or more (§5.6)', async () => {
   const p = await pair({ latency: 0 });
   cut(p.alice);
