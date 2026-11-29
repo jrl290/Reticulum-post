@@ -52,7 +52,7 @@ trait RequestSchemaTrait
     }
 
     /**
-     * REGISTRATION-STAGE1.md §12: the schema version, a literal the running
+     * archive/REGISTRATION-STAGE1.md §12: the schema version, a literal the running
      * code carries (a method, since a trait constant needs PHP 8.2 and the
      * floor is 8.1). Raise it with every change to what migrate() builds;
      * tests/schema_migration_marker_test.php pins it together with the SHA-1
@@ -513,7 +513,7 @@ trait RequestSchemaTrait
             ['inbound_packets', 'filter_reason', 'VARCHAR(128)', 'filter_status'],
             ['inbound_packets', 'announce_status', 'VARCHAR(32)', 'filter_reason'],
             ['inbound_packets', 'announce_reason', 'VARCHAR(128)', 'announce_status'],
-            // REGISTRATION-STAGE1.md §12. Appended (no AFTER), so MySQL and
+            // archive/REGISTRATION-STAGE1.md §12. Appended (no AFTER), so MySQL and
             // MariaDB add each one in place, with no table rebuild.
             ['interfaces', 'identity_hash', 'VARCHAR(32) DEFAULT NULL', null],
             ['interfaces', 'identity_public_key', 'VARCHAR(128) DEFAULT NULL', null],
@@ -881,7 +881,7 @@ trait RequestSchemaTrait
             'CREATE INDEX idx_known_dest_identity ON known_destinations (identity_hash_hex)',
             'CREATE INDEX idx_local_dest_iface ON local_destinations (interface_id)',
             'CREATE INDEX idx_outbound_packets_queued ON outbound_packets (queued_at)',
-            // REGISTRATION-STAGE1.md §12. The signed row is found only by its
+            // archive/REGISTRATION-STAGE1.md §12. The signed row is found only by its
             // own UNIQUE column, lower-case hex (several NULLs are allowed on
             // MySQL 8.4, MariaDB 11.4 and SQLite); a legacy claim by its own.
             'CREATE UNIQUE INDEX idx_interfaces_identity_hash ON interfaces (identity_hash)',
@@ -1004,7 +1004,7 @@ trait RequestSchemaTrait
     }
 
     /**
-     * REGISTRATION-STAGE1.md §12's backfill, at every migration, in PHP,
+     * archive/REGISTRATION-STAGE1.md §12's backfill, at every migration, in PHP,
      * idempotent, with no LIKE: claimed_identity_hash for legacy rns-js rows,
      * from a top-level metadata.identity_hash of 32 lower-case hex. The key
      * itself leaves metadata_json at the row's next write.
@@ -1137,7 +1137,7 @@ trait RequestSchemaTrait
     }
 
     /**
-     * REGISTRATION-STAGE1.md §12, /health's schema_migrated: the recorded
+     * archive/REGISTRATION-STAGE1.md §12, /health's schema_migrated: the recorded
      * version is this code's and the probe finds §12's objects. Never
      * throws: a query that fails says false.
      */

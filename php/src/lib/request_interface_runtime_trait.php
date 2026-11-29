@@ -303,7 +303,7 @@ trait RequestInterfaceRuntimeTrait
      * " 6", "6abc", "+6" and 6.0 are all 6. The one reading: the transit
      * checks here and in the control plane, and the registrations, which
      * refuse a browser's transit mode and store this integer
-     * (REGISTRATION-STAGE1.md §4.3 step 4, §4.6 step 1).
+     * (archive/REGISTRATION-STAGE1.md §4.3 step 4, §4.6 step 1).
      */
     private static function metadataMode(array $metadata): int
     {

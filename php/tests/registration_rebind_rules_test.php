@@ -1,6 +1,6 @@
 <?php
 /**
- * REGISTRATION-STAGE1.md §4.5, §4.6, §7 step 3, §11 and §12: who may re-bind
+ * archive/REGISTRATION-STAGE1.md §4.5, §4.6, §7 step 3, §11 and §12: who may re-bind
  * which row, and what a legacy registration can no longer do. Against the
  * real Storage (SQLite).
  *

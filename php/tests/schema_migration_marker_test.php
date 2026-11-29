@@ -6,7 +6,7 @@ declare(strict_types=1);
  * database) and then skip it: until 2026-09-24 migrate() ran on every
  * request, ~60 statements before any packet was touched.
  *
- * Stage 1 (REGISTRATION-STAGE1.md §12, §13) adds, each on a database as
+ * Stage 1 (archive/REGISTRATION-STAGE1.md §12, §13) adds, each on a database as
  * 50c870b's code built it (stubs/50c870b_schema.sql: the commit both live
  * nodes' /health named when Stage 1 was built; the spec's c37b08f is one
  * index older):
@@ -35,7 +35,7 @@ require_once $root . '/src/index.php';
 // every database that recorded the old version migrates again; then pin the
 // new pair here.
 const PINNED_SCHEMA_VERSION = 'gateway-servers-1';
-const PINNED_SCHEMA_TRAIT_MASKED_SHA1 = 'a0a90aaee4da62a3fe895bafd68ffa7262e03ef4';
+const PINNED_SCHEMA_TRAIT_MASKED_SHA1 = '4f13d503c0781b957d7b5682406553d7c78313c3';
 
 $dir = sys_get_temp_dir() . '/reticulum-php-marker-test-' . bin2hex(random_bytes(4));
 mkdir($dir, 0775, true);

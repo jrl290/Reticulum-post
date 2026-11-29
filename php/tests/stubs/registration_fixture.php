@@ -1,6 +1,6 @@
 <?php
 /**
- * Test-side browser for Stage 1's signed registration (REGISTRATION-STAGE1.md
+ * Test-side browser for Stage 1's signed registration (archive/REGISTRATION-STAGE1.md
  * §3 to §5): an RNS identity, the twelve signed fields, the signature and the
  * token decryption, written here independently of php/src, so a test that
  * signs with it checks the PHP node rather than agreeing with itself. The

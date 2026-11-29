@@ -2,8 +2,13 @@
 """
 Reference generator for the signed-registration test vectors.
 
-The normative protocol is REGISTRATION.md at the root of this repository.
-This script is its executable reference: it derives every byte of
+The protocol is spec/POST.md. Of what these vectors pin, its §3 and §4 hold the
+built part: the challenge, the signed registration and its encrypted token. The
+canonical peer URLs, the gateway's wake-URL confirm and the PHP peer's signing
+identity pin parts of the design record archive/REGISTRATION.md that are not
+built yet. The section numbers in this script and in the vectors' "rule"
+fields are that record's.
+This script is the protocol's executable reference: it derives every byte of
 php/tests/vectors/registration_vectors.json from fixed labels (no randomness),
 using the RNS 1.5.2 Identity from the workspace .venv for keys, identity
 hashes, Ed25519 signatures and Identity.decrypt, so the vectors are pinned to
@@ -20,10 +25,10 @@ Every vector is verified before it is written:
   low-order identity), each identity hash against Identity.hash, each encrypted
   session token with Identity.decrypt;
 - every positive and negative registration with this script's own reference
-  verifier (REGISTRATION.md section 4.3, in its normative order), which must
+  verifier (archive/REGISTRATION.md section 4.3, in its normative order), which must
   give the expected status and error;
 - every canonical-URL example with this script's own function;
-- the gateway wake-URL confirm (REGISTRATION.md section 9.8): the positive
+- the gateway wake-URL confirm (archive/REGISTRATION.md section 9.8): the positive
   signature with RNS Identity.validate, every gateway refusal with this
   script's reference gateway handler, and every relay-side answer with its
   reference answer verifier;
@@ -71,7 +76,7 @@ LABEL_ROOT = "reticulum-post registration vectors v1"
 CHALLENGE_LENGTH = 48
 MAX_SAFE_INTEGER = 2 ** 53 - 1
 
-# The twelve signed fields, in signing order (REGISTRATION.md section 3).
+# The twelve signed fields, in signing order (archive/REGISTRATION.md section 3).
 # Revision 3 removed "audience" (James, 2026-10-03: no Host binding).
 SIGNED_FIELD_ORDER = [
     "domain",
@@ -95,7 +100,7 @@ KNOWN_CLIENTS = ("rns-js", "reticulum-php", "rns-post-interface")
 
 HEX_RE = re.compile(r"[0-9a-f]+")
 
-# The gateway wake-URL confirm (REGISTRATION.md section 9.8).
+# The gateway wake-URL confirm (archive/REGISTRATION.md section 9.8).
 GATEWAY_CONFIRM_DOMAIN = b"reticulum-post/gateway-confirm/v1"
 GATEWAY_CONFIRM_PATH = "/v1/gateway/confirm"
 GATEWAY_CONFIRM_FIELD_ORDER = ["domain", "nonce", "identity_hash", "relay_url", "peer_url"]
@@ -140,11 +145,11 @@ def is_lower_hex(v, length):
 
 
 # ---------------------------------------------------------------------------
-# Canonical peer URLs (REGISTRATION.md section 10.1)
+# Canonical peer URLs (archive/REGISTRATION.md section 10.1)
 # ---------------------------------------------------------------------------
 
 def canonical_url(u):
-    """REGISTRATION.md section 10.1. Returns (canonical, None) or (None, reason)."""
+    """archive/REGISTRATION.md section 10.1. Returns (canonical, None) or (None, reason)."""
     if not isinstance(u, str) or u == "":
         return None, "empty"
     if any(ord(c) > 0x7E for c in u):
@@ -250,7 +255,7 @@ class LowOrderIdentity:
 
 
 # ---------------------------------------------------------------------------
-# Challenge (REGISTRATION.md section 2)
+# Challenge (archive/REGISTRATION.md section 2)
 # ---------------------------------------------------------------------------
 
 def challenge_mac_input(identity_hash, seq, nonce):
@@ -270,7 +275,7 @@ def make_challenge(relay_secret, identity_hash, seq, nonce):
 
 
 # ---------------------------------------------------------------------------
-# Signed bytes (REGISTRATION.md section 3)
+# Signed bytes (archive/REGISTRATION.md section 3)
 # ---------------------------------------------------------------------------
 
 def signed_field_values(body):
@@ -305,7 +310,7 @@ def signed_bytes(body):
 
 
 # ---------------------------------------------------------------------------
-# Reference verifier (REGISTRATION.md section 4.3, normative order)
+# Reference verifier (archive/REGISTRATION.md section 4.3, normative order)
 # ---------------------------------------------------------------------------
 
 def _utf8_len(s):
@@ -423,7 +428,7 @@ def verify_reference(body, relay, state):
 
 
 # ---------------------------------------------------------------------------
-# Gateway wake-URL confirm (REGISTRATION.md section 9.8)
+# Gateway wake-URL confirm (archive/REGISTRATION.md section 9.8)
 # ---------------------------------------------------------------------------
 
 def gateway_confirm_fields(body):
@@ -528,7 +533,7 @@ def reference_decrypt(blob, x_prv, identity_hash):
 
 
 # ---------------------------------------------------------------------------
-# Encrypted session token (REGISTRATION.md section 5): RNS Identity.encrypt
+# Encrypted session token (archive/REGISTRATION.md section 5): RNS Identity.encrypt
 # with the ephemeral key and IV pinned so the bytes are reproducible.
 # ---------------------------------------------------------------------------
 

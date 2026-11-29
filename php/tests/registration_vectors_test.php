@@ -1,6 +1,6 @@
 <?php
 /**
- * REGISTRATION-STAGE1.md §15: the browser vectors, through the PHP node's own
+ * archive/REGISTRATION-STAGE1.md §15: the browser vectors, through the PHP node's own
  * code.
  *
  * php/tests/vectors/registration_vectors.json (format 6) is made by

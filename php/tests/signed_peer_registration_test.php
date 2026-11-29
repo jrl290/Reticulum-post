@@ -4,7 +4,7 @@
  * client already sends. James, 2026-10-16: "The gateway should use the same
  * negotiation as any other bidirectional peer."
  *
- * Stage 1 (REGISTRATION-STAGE1.md) let only a browser (client rns-js) sign: a
+ * Stage 1 (archive/REGISTRATION-STAGE1.md) let only a browser (client rns-js) sign: a
  * signed reticulum-php or rns-post-interface got 400 unknown_client, and an
  * unsigned registration naming a peer's peer_url took over that peer's row
  * (registerInterface's re-bind by peer_url). Here, against the real Storage
@@ -20,7 +20,7 @@
  *   (2) the rules each client's unsigned registration has today, no more:
  *       a signed reticulum-php without peer fields and a signed
  *       rns-post-interface with a peer_url are accepted as their unsigned
- *       registrations are (REGISTRATION.md's peer_fields_required and its
+ *       registrations are (archive/REGISTRATION.md's peer_fields_required and its
  *       poll-mode metadata_not_allowed are not adopted); rns-js's rules are
  *       unchanged; any other client is 400 unknown_client
  *   (3) a signed peer row is woken and exchanged exactly like an unsigned
@@ -289,7 +289,7 @@ foreach (['tampered-peer-url', 'tampered-peer-session-token', 'old-challenge-low
 }
 
 echo "\n(2) the rules each client's unsigned registration has today, no more\n";
-// REGISTRATION.md (rev 10) would refuse these two; its unsigned twin is
+// archive/REGISTRATION.md (rev 10) would refuse these two; its unsigned twin is
 // accepted today, so the signed one is too.
 foreach (['wake-gateway-without-peer-fields' => [null, null, null], 'poll-gateway-with-peer-url' => [null, null, null]] as $id => $wantPeer) {
     $v = vector($id);

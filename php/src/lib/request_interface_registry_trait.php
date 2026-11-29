@@ -17,7 +17,7 @@ use PDO;
 trait RequestInterfaceRegistryTrait
 {
     // registerInterface() and authenticateInterface() are
-    // RequestRegistrationTrait's (REGISTRATION-STAGE1.md §4.6, §7).
+    // RequestRegistrationTrait's (archive/REGISTRATION-STAGE1.md §4.6, §7).
 
     public function upsertConfiguredInterface(string $interfaceId, string $name, string $sessionToken, int $bitrate, int $mtu, array $metadata, ?string $peerUrl = null, ?string $peerInterfaceId = null, ?string $peerSessionToken = null): void
     {

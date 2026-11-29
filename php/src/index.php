@@ -507,7 +507,7 @@ final class Config
         $debugConfig['max_rows'] = self::positiveConfigIntOrDefault($debugConfig, 'max_rows', 'debug.max_rows', 20);
         $config['debug'] = $debugConfig;
 
-        // REGISTRATION-STAGE1.md §13: browsers only, off by default. James
+        // archive/REGISTRATION-STAGE1.md §13: browsers only, off by default. James
         // turns it on, on a date he sets; off takes effect at once.
         $registrationConfig = $config['registration'] ?? [];
         if (!is_array($registrationConfig)) {
@@ -1197,7 +1197,7 @@ final class HttpApi
      * through Storage::publicInterfaceView(), an allowlist. 'build' is the
      * commit deploy.sh installed and verified (verify-live-stamp.sh compares
      * it with a ref, no credentials needed). 'registration' is
-     * REGISTRATION-STAGE1.md §12's object: counts and switches, never an
+     * archive/REGISTRATION-STAGE1.md §12's object: counts and switches, never an
      * identity hash, token, key or browser row. Pinned by
      * tests/health_allowlist_test.php.
      */
@@ -1277,7 +1277,7 @@ final class HttpApi
                 ]);
             }
 
-            // REGISTRATION-STAGE1.md §3: stateless, and no-store, since a
+            // archive/REGISTRATION-STAGE1.md §3: stateless, and no-store, since a
             // cached challenge would turn into two 409s. The browser POSTs;
             // GET is for operators.
             if (($method === 'POST' || $method === 'GET') && $path === '/v1/interfaces/challenge') {
@@ -1285,7 +1285,7 @@ final class HttpApi
                 $this->respond(200, $this->storage->issueChallenge($this->challengeRequest($method, $uri), $method === 'POST'));
             }
 
-            // REGISTRATION-STAGE1.md §4: signed or legacy, by the body. Never
+            // archive/REGISTRATION-STAGE1.md §4: signed or legacy, by the body. Never
             // 401, never session_superseded (§7).
             if ($method === 'POST' && $path === '/v1/interfaces/register') {
                 try {
@@ -1441,7 +1441,7 @@ final class HttpApi
             if ($payload === []) {
                 $payload = ['error' => $error->getMessage()];
             }
-            // REGISTRATION-STAGE1.md §10: every 4xx and 5xx body that carries
+            // archive/REGISTRATION-STAGE1.md §10: every 4xx and 5xx body that carries
             // an error is {"error": "<code>", "message": "<one line>"}.
             if (isset($payload['error']) && !isset($payload['message'])) {
                 $payload['message'] = $error->getMessage();
@@ -1586,7 +1586,7 @@ function runIndexCli(string $projectRoot, array $argv): int
 }
 
 /**
- * `php index.php migrate [--project-root <dir>]`: REGISTRATION-STAGE1.md
+ * `php index.php migrate [--project-root <dir>]`: archive/REGISTRATION-STAGE1.md
  * §13's step, which deploy.sh runs on each node after the lint and before
  * the swap, from ~/reticulum-incoming against the live project root (the
  * uploaded release holds no config). It runs this release's migrate()

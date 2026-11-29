@@ -14,7 +14,7 @@ use PDOException;
 
 /**
  * RequestRegistrationTrait — who may hold an interface row, and how a session
- * is proven. REGISTRATION-STAGE1.md is the contract:
+ * is proven. archive/REGISTRATION-STAGE1.md is the contract:
  *
  *   §3   the stateless challenge (issueChallenge)
  *   §4.3 a browser's signed registration, checked in order (registerSigned)

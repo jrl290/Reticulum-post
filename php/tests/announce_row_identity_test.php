@@ -1,6 +1,6 @@
 <?php
 /**
- * REGISTRATION-STAGE1.md §9 and §14's announce_row_identity_test.php: which
+ * archive/REGISTRATION-STAGE1.md §9 and §14's announce_row_identity_test.php: which
  * announces a browser row may carry, through the real Storage (SQLite) and
  * real signed RNS announces fed to the real inbound path.
  *

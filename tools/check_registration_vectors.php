@@ -2,8 +2,11 @@
 /**
  * Independent check of php/tests/vectors/registration_vectors.json with the
  * primitives the relay uses: ext/sodium (Ed25519, X25519), hash_hmac,
- * hash_hkdf and ext/openssl (AES-256-CBC). REGISTRATION.md is the normative
- * protocol; tools/registration_vectors.py generated the file from RNS 1.5.2.
+ * hash_hkdf and ext/openssl (AES-256-CBC). spec/POST.md is the protocol (§3,
+ * §4: the challenge, the signed registration and its token); the vectors also
+ * pin parts of the design record archive/REGISTRATION.md that are not built
+ * yet, whose section numbers this file cites. tools/registration_vectors.py
+ * generated the file from RNS 1.5.2.
  *
  *     php Reticulum-post/tools/check_registration_vectors.php
  *
@@ -16,7 +19,7 @@
  * and since revision 7 its transport id: the identity file's hash, the
  * pre-switch id kept as its own, and packets put into transport through
  * each), and runs a
- * REFERENCE verifier (REGISTRATION.md section 4.3, in its normative order)
+ * REFERENCE verifier (archive/REGISTRATION.md section 4.3, in its normative order)
  * over every positive and negative vector, comparing the HTTP status, the
  * error code and the step that fails. The reference verifier is deliberately
  * self-contained: it is not the relay's code, and it shares no code with the
@@ -117,7 +120,7 @@ function present(array $md, string $key): bool
 }
 
 /**
- * REGISTRATION.md section 10.1: [canonical, null] or [null, reason].
+ * archive/REGISTRATION.md section 10.1: [canonical, null] or [null, reason].
  *
  * @return array{0: ?string, 1: ?string}
  */
@@ -168,7 +171,7 @@ function canonicalPeerUrl(mixed $u): array
 }
 
 /**
- * Reference verifier: REGISTRATION.md section 4.3, steps 1-8 (step 9, the
+ * Reference verifier: archive/REGISTRATION.md section 4.3, steps 1-8 (step 9, the
  * atomic bind, is a database property and is modelled by the row's seq).
  *
  * @param array{secret:string} $relay

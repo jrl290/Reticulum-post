@@ -15,7 +15,7 @@ declare(strict_types=1);
  * The first version of this scan read only `$var = …; ->prepare($var)`
  * blocks, with a regular expression: a statement written inline,
  * concatenated, wrapped by Database::insertOrSql() or upsertSql(), or taken
- * from an array in a foreach was never read (REGISTRATION-STAGE1.md §14). It
+ * from an array in a foreach was never read (archive/REGISTRATION-STAGE1.md §14). It
  * now reads php/src with token_get_all and checks
  *
  *   (a) every `->prepare(` argument: its literal text, inline, concatenated

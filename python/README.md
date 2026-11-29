@@ -2,6 +2,11 @@
 
 **The one maintained copy is `python/RNS/Interfaces/PostInterface.py`.**
 
+This folder holds only that file, `config` (an example rnsd config with a
+PostInterface), and `check_postinterface_152.py`, which checks the file
+against RNS 1.5.2's interface contract. What the bridge says to a PHP node is
+in [`../spec/POST.md`](../spec/POST.md) (§10.2 for gateways).
+
 Install it by copying that file into your RNS installation's
 `RNS/Interfaces/` directory (or the `interfaces/` directory of an rnsd config
 dir), then reference it from the rnsd config:

@@ -18,7 +18,7 @@ trait RequestControlPlaneTrait
             $knownPublicKeyHex = $this->knownDestinationPublicKey((string) $packet['destination_hash_hex']);
             $announce = AnnounceValidator::validate($packet, $knownPublicKeyHex);
 
-            // REGISTRATION-STAGE1.md §9: the browser-row announce rule runs
+            // archive/REGISTRATION-STAGE1.md §9: the browser-row announce rule runs
             // here, before anything is remembered, bound, routed, cached or
             // relayed. rememberKnownDestination() below overwrites the stored
             // ratchet, app_data and packet hash, so a dropped announce must

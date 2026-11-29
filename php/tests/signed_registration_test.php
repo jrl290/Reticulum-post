@@ -1,6 +1,6 @@
 <?php
 /**
- * REGISTRATION-STAGE1.md §3 to §5: a browser's signed registration, against
+ * archive/REGISTRATION-STAGE1.md §3 to §5: a browser's signed registration, against
  * the real Storage (SQLite).
  *
  * Before Stage 1 a body's metadata was taken on trust: anyone who knew a
