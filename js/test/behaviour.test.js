@@ -320,6 +320,18 @@ test('a link with nothing heard goes stale, pings once more, and closes 4 round 
   assert.equal(sent.at(-2), Context.KEEPALIVE, 'one more ping as it went stale');
 });
 
+test("a link's close says whether this end closed it: its own close(), the other end's, or a timeout", async () => {
+  const p = await linked();
+  const seen = [];
+  p.bobLink.on('closed', (c) => seen.push(['bob', c.code, c.byThisEnd]));
+  p.aliceLink.on('closed', (c) => seen.push(['alice', c.code, c.byThisEnd]));
+  await p.aliceLink.close();
+  await advance(p.clock, 1, ...p.all);
+  assert.deepEqual(seen, [['alice', 'closed', true], ['bob', 'closed', false]]);
+  assert.deepEqual(p.aliceLink.closeReason, { code: 'closed', reason: 'closed by this end', byThisEnd: true });
+  assert.equal(p.bobLink.closeReason.byThisEnd, false);
+});
+
 test('any packet makes a stale link active again; a proof alone does not (§8.7)', async () => {
   const p = await linked();
   cut(p.bob);

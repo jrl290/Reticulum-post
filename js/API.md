@@ -158,7 +158,7 @@ wait is the application's choice, §7.4). Events `proved`, `lost`.
 |---|---|
 | `role` | `'initiator'` or `'responder'` |
 | `state` | `pending` (initiator), `handshake` (responder), `active`, `stale`, `closed` |
-| `id`, `idHex`, `rtt`, `mdu` (431), `hops`, `keepalive`, `staleTime`, `cameUpAt`, `closeReason` | |
+| `id`, `idHex`, `rtt`, `mdu` (431), `hops`, `keepalive`, `staleTime`, `cameUpAt`, `closeReason` | `closeReason` is `{ code, reason, byThisEnd }` once closed: `code` 'closed', 'timeout' or 'invalid'; `byThisEnd` true only when this end's `close()` closed it. The `closed` event carries the same. |
 | `remote` | the initiator's `KnownDestination` |
 | `destination` | the responder's `OwnDestination` |
 | `remoteIdentity` | the destination's identity at an initiator; at a responder, the one the initiator identified as, or null |
