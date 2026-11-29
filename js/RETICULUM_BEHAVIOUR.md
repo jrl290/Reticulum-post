@@ -1,0 +1,1261 @@
+# Reticulum behaviour the browser needs
+
+The browser library of Reticulum-post (this `js/` folder) lets a web page
+take part in a Reticulum network through a PHP node. It is MIT, like the
+rest of this repository. Nothing in it is translated from the Python
+reference implementation of Reticulum (RNS) or from any port of it. Where the
+browser must behave as a Reticulum endpoint, the behaviour is described here,
+in our own words, and the library is written from this description, from
+`spec/` (the POST protocol) and from the vectors in `vectors/`.
+
+The bar: someone who has never seen RNS's source can write the browser's
+endpoint from these pages alone, and it works with stock RNS 1.5.2. The LXMF
+messaging the web client builds on top is described in Retichat-js
+`LXMF_BEHAVIOUR.md`.
+
+## 1. What this covers
+
+**The browser is an endpoint behind a PHP node.** It has one interface, the
+PostInterface of `spec/`, which carries whole packets to and from its PHP
+node over HTTP. It never carries packets for anyone else: it is never a
+transport node.
+
+**What it uses:** identities and their encryption, destinations, announces
+(sent and received), path requests, packets to a single destination and their
+proofs, ratchets, links in both directions (identify, keepalive, close),
+requests and responses in both directions, and Resources.
+
+**What it leaves out:** every other interface (WebSocket, TCP, Direct
+Sockets) and their framing (HDLC, KISS); interface access codes; group
+destinations; link channels and buffers; caching; everything a transport node
+does. Where a packet of one of those kinds can still reach the browser, the
+text says what happens to it.
+
+**Two kinds of rule.** Most of what follows is what stock RNS does, and what
+other nodes check: formats, hashes, keys, constants. Rules we added on top of
+Reticulum are marked **Our rule**, with where they were decided. Where the
+browser does differently from stock RNS on its own side of an exchange, the
+text says so. Neither kind is optional. Several of our rules come from
+DESIGN_PRINCIPLES, the engineering rules of the workspace this repository is
+built in; each one used here is stated in full where it applies.
+
+**How to read it.** Byte strings are written in hex. "A then B" means the
+bytes of A followed by the bytes of B. Numbers on the wire are big-endian.
+Lengths are in bytes. Times are seconds since the Unix epoch.
+
+**The vectors.** `vectors/reticulum_vectors.json` holds byte-exact examples,
+made by stock RNS 1.5.2 with fixed keys and fixed randomness by
+`vectors/make_reticulum_vectors.py`. Each vector names the section it pins.
+The script also checks every vector against the rules written here, using
+SHA-256, X25519, Ed25519, HKDF, AES and msgpack directly, without RNS; if a
+rule here were wrong, the check would fail. Three identities appear in them:
+Alice (the sender, or a link's initiator), Bob (the receiver, with an
+`lxmf.delivery` destination) and a transport node.
+
+## 2. Building blocks
+
+### 2.1 Hashes
+
+Every hash is SHA-256. Reticulum uses it whole or cut short:
+
+| Name | What it is | Used for |
+|---|---|---|
+| full hash | all 32 bytes | packet hashes, Resource hashes and proofs |
+| truncated hash | the first 16 bytes | identity hashes, destination hashes, link ids, request ids, request path hashes |
+| name hash | the first 10 bytes | the name part of a destination (§4.1) |
+| ratchet id | the first 10 bytes of the hash of a ratchet's public key | naming the ratchet a packet was encrypted to (§3.2) |
+| map hash | the first 4 bytes | naming the parts of a Resource (§10.2) |
+
+### 2.2 Keys and signatures
+
+- **Key agreement** is X25519 (RFC 7748). Keys are 32 bytes. A new private
+  key is 32 random bytes; X25519 itself clamps it.
+- **Signatures** are Ed25519 (RFC 8032). The private key is a 32-byte seed,
+  the public key 32 bytes, a signature 64 bytes. Signing is deterministic, so
+  a signature in the vectors can be reproduced exactly.
+
+### 2.3 Key derivation
+
+Keys are derived with HKDF over SHA-256 (RFC 5869): extract with the salt
+given, expand with empty info, and take 64 bytes. With no salt, the salt is 32
+zero bytes, but everything the browser derives has one:
+
+| Derived for | Input key | Salt |
+|---|---|---|
+| encryption to an identity (§3.2) | the X25519 shared secret | the recipient's identity hash, 16 bytes |
+| a link (§8.2) | the X25519 shared secret of the link's two keys | the link id, 16 bytes |
+
+*Vector: `hkdf`.*
+
+### 2.4 The token
+
+Everything Reticulum encrypts is carried in a token. Its key is 64 bytes: the
+first 32 are the HMAC key and the last 32 the AES key.
+
+| Part | Length | Content |
+|---|---|---|
+| IV | 16 | random, new for every token |
+| ciphertext | a multiple of 16 | AES-256-CBC of the plaintext under the AES key, padded with PKCS#7 |
+| tag | 32 | HMAC-SHA256 under the HMAC key, over the IV then the ciphertext |
+
+PKCS#7 always adds 1 to 16 bytes, so the ciphertext of n bytes of plaintext
+is 16 × (⌊n / 16⌋ + 1) bytes, and a token is 48 bytes plus that.
+
+To open a token, check the tag first and refuse the token if it does not
+match. Then decrypt and remove the padding; refuse a last byte that is 0 or
+more than 16. A refused token means the packet that carried it is dropped.
+
+(Stock RNS also has a mode with 32-byte keys and AES-128. Nothing the browser
+uses needs it: identity encryption and links both use 64-byte keys.)
+
+*Vector: `token`.*
+
+### 2.5 msgpack
+
+Several structures are msgpack: the round-trip time of a link, requests and
+responses, Resource advertisements and hashmap updates. What the browser
+writes must read in stock RNS exactly as RNS's own writing does:
+
+- byte strings are msgpack bin, never str;
+- text is str (UTF-8);
+- integers take their smallest form;
+- times and the round-trip time are float64 (first byte `cb`), even when the
+  value happens to be whole;
+- "nothing" is nil (`c0`);
+- a map's keys are written in the order given in this description.
+
+Reading does not depend on key order, and an integer is read the same in any
+of its forms.
+
+**Our rule** (reading): a str whose bytes are not valid UTF-8 is read as the
+empty string, and the rest of the structure as written. Without this, a
+decoder that guesses at broken UTF-8 can swallow the bytes that follow and
+misread a whole message. LXMF-rust reads such a str the same way. Pinned by
+Retichat-js `msgpack_utf8.test.mjs`.
+
+### 2.6 Randomness
+
+Every random value comes from the browser's cryptographic generator
+(`crypto.getRandomValues`). They are:
+
+- the ephemeral X25519 key of each encryption to an identity (§3.2);
+- a link's X25519 key and, for the initiator, its Ed25519 key (§8.1);
+- each new ratchet (§4.3);
+- each token's IV (§2.4);
+- the 5 random bytes of an announce (§6.1);
+- each path request's tag (§6.4);
+- a Resource's 4-byte random prefix and 4-byte random hash (§10.2).
+
+(Stock RNS makes some of these by hashing random bytes and cutting the hash
+short. Uniformly random bytes of the same length are equivalent.)
+
+## 3. Identities
+
+### 3.1 Keys and the identity hash
+
+An identity is two key pairs: X25519 for encryption and Ed25519 for signing.
+
+| Form | Length | Content |
+|---|---|---|
+| private key, as stored | 64 | the X25519 private key, then the Ed25519 seed |
+| public key, as announced | 64 | the X25519 public key, then the Ed25519 public key |
+| identity hash | 16 | the truncated hash of the 64-byte public key |
+
+*Vectors: `identity_alice`, `identity_bob`, `identity_node`.*
+
+### 3.2 Encrypting to an identity
+
+To encrypt a plaintext for an identity whose public key is known:
+
+1. Make a new X25519 key pair, used for this one encryption.
+2. Choose the target key: the newest ratchet announced for the destination
+   being written to (§6.3), if one is remembered and less than 30 days old;
+   otherwise the identity's own X25519 public key.
+3. Agree a shared secret between the new private key and the target key.
+4. Derive a 64-byte key from it, with the recipient's identity hash as salt
+   (§2.3).
+5. The ciphertext is the new public key (32 bytes), then a token of the
+   plaintext under the derived key.
+
+The ciphertext is 32 + 48 bytes longer than the plaintext, plus padding.
+
+A ratchet is named by its ratchet id, the first 10 bytes of the hash of its
+public key. The id is not sent; it tells the sender's and the receiver's logs
+which key was used.
+
+*Vectors: `encrypt_to_identity`, `encrypt_to_ratchet`.*
+
+### 3.3 Decrypting
+
+A ciphertext of 32 bytes or less is refused. Otherwise its first 32 bytes are
+the sender's ephemeral public key and the rest is the token. The receiver
+tries its keys in turn: for each, it agrees the shared secret with the
+ephemeral key, derives the key with its own identity hash as salt, and tries
+to open the token. The first that opens it gives the plaintext. The keys are:
+
+1. the ratchets the destination keeps (§4.3), newest first;
+2. then the identity's own X25519 private key.
+
+A destination that enforces ratchets skips the identity key. The web client
+does not enforce them, nor does stock LXMF unless told to.
+
+If no key opens the token, the packet is dropped and not proved.
+
+Only one key can open a given token (the tag sees to that), so the order only
+changes how long it takes. A browser may try the newest ratchet and the
+identity key first, since nearly every packet uses one of those, and the
+older ratchets after, so that a page is not held up by 512 key agreements.
+
+### 3.4 Signing and checking
+
+A signature is the Ed25519 signature of the message by the identity's signing
+key. It is checked with the second half of the identity's public key.
+
+*Vector: `signature`.*
+
+## 4. Destinations
+
+### 4.1 Names and hashes
+
+A destination is named by an app name and aspects joined by dots, such as
+`lxmf.delivery`. Neither the app name nor an aspect may contain a dot.
+
+- The **name hash** is the first 10 bytes of the hash of the name, as UTF-8,
+  without any identity in it.
+- The **destination hash**, the address on the wire, is the truncated hash of
+  the name hash then the identity hash. A destination with no identity
+  (plain, below) has the truncated hash of its name hash alone.
+
+*Vector: `destination_hashes`* (`lxmf.delivery` for Bob, and
+`rnstransport.path.request`, whose hash is `6b9f66014d9853faab220fba47d02761`).
+
+### 4.2 The kinds the browser uses
+
+The type of a destination is two bits in every packet's header (§5.1):
+
+| Type | Value | What it is | Browser use |
+|---|---|---|---|
+| single | 0 | one identity's destination; packets to it are encrypted to that identity | its own destinations, and those of others it writes to |
+| group | 1 | a destination with a shared key | not used |
+| plain | 2 | no identity, no encryption | path requests only |
+| link | 3 | a link (§8); its hash is the link id | every link |
+
+Whether a destination is the browser's own (it holds the private key) or
+someone else's is not on the wire. The browser keeps a table of its own
+destinations by hash, and delivers a received packet to the one whose hash and
+type match it. A hash is in the table at most once. Someone else's
+destination never enters it, even one with the same hash: writing to one's own
+address must not take the place of one's own destination. (Pinned by
+Retichat-js `destination_registry.test.mjs`.)
+
+Which destinations the web client has, and what each is for, belongs to LXMF
+(Retichat-js `LXMF_BEHAVIOUR.md`) and RFed's spec, not to this description.
+
+### 4.3 Ratchets of the browser's own destination
+
+A ratchet is an extra X25519 key pair belonging to a destination. Each
+announce carries the public key of the destination's newest ratchet, and
+senders encrypt to it (§3.2). Old ratchets are dropped in time, so a stolen
+identity key does not open what was sent to them. The web client enables
+ratchets on its `lxmf.delivery` destination only, as LXMF does.
+
+- **Rotation.** When the destination announces and more than 30 minutes
+  (1,800 seconds) have passed since its last rotation, it makes a new ratchet,
+  which becomes the newest. At exactly 1,800 seconds it does not. The time of
+  the last rotation is not kept when the page is closed, so the first
+  announce after a load always rotates. Stock RNS does the same.
+- **How many.** The newest 512 are kept and older ones are dropped. With one
+  rotation per 30 minutes at most, a ratchet is kept for at least 10 days 16
+  hours after it is made.
+- **Remembering one's own.** When the destination announces a ratchet, it
+  also remembers that ratchet as the newest known for its own hash, as it
+  would for anyone else's (§6.3).
+- **Storage.** The private keys are kept newest first, together with a
+  signature by the identity over them. A store that cannot be read, or whose
+  signature does not check out with this identity, is refused and left as it
+  is, never overwritten, and the destination goes on without ratchets.
+  The format of the store is the implementation's choice. (Stock RNS keeps a
+  file holding a msgpack map of the signature and the msgpack list of keys.)
+- **Our rule:** if the new ratchet cannot be stored, the rotation is undone:
+  the new key is not used and not announced, so the browser never announces a
+  key it could lose. (Stock RNS turns ratchets off instead.) Pinned by
+  Retichat-js `ratchets.test.mjs`.
+
+*Vector: `announces_with_ratchets`* (a rotation, an announce exactly 1,800
+seconds later with the same ratchet, and a rotation one second after that).
+
+## 5. Packets
+
+### 5.1 Header
+
+| Offset | Length | Content |
+|---|---|---|
+| 0 | 1 | flags |
+| 1 | 1 | hops |
+| 2 | 16 | transport id, only when the header type is 1 |
+| 2, or 18 | 16 | destination hash (for a link, the link id) |
+| 18, or 34 | 1 | context |
+| 19, or 35 | the rest, at least 1 | data |
+
+The flags byte:
+
+| Bits | Meaning |
+|---|---|
+| 7 | interface access code follows the hops byte. The browser's interface has none (§5.6). |
+| 6 | header type: 0 = one address; 1 = a transport id, then the destination |
+| 5 | context flag: on an announce, set when it carries a ratchet (§6.1) |
+| 4 | transport type: 0 = broadcast, 1 = transport |
+| 3–2 | destination type (§4.2) |
+| 1–0 | packet type: 0 data, 1 announce, 2 link request, 3 proof |
+
+A packet with header type 1 names, in its transport id, the transport node
+that should carry it next. The transport id is that node's identity hash.
+
+**Hops** counts the hops a packet has made. A sender writes 0. Every receiver
+adds 1 when the packet arrives, so a packet from a direct neighbour reads 1
+once received.
+
+The proof that answers a link request (context `ff`, §8.2) always says
+destination type 3 in its flags.
+
+### 5.2 Packet types and contexts
+
+The context byte says what a packet is for. The packet types are in the flags.
+
+| Context | Value | Packet type | What it is |
+|---|---|---|---|
+| none | `00` | any | ordinary data, announces, and proofs of packets |
+| Resource part | `01` | data | a slice of a Resource's stream (§10.5) |
+| Resource advertisement | `02` | data | §10.3 |
+| Resource part request | `03` | data | §10.4 |
+| Resource hashmap update | `04` | data | §10.4 |
+| Resource proof | `05` | proof | §10.6 |
+| Resource cancel | `06` | data | the sender gives up (§10.7) |
+| Resource reject | `07` | data | the receiver refuses or gives up (§10.7) |
+| cache request | `08` | data | not used; ignored |
+| request | `09` | data | §9.1 |
+| response | `0a` | data | §9.2 |
+| path response | `0b` | announce | an announce that answers a path request (§6.4) |
+| command, command status | `0c`, `0d` | data | not used; ignored |
+| channel | `0e` | data | not used; ignored |
+| keepalive | `fa` | data | §8.7 |
+| link identify | `fb` | data | §8.6 |
+| link close | `fc` | data | §8.8 |
+| (link proof) | `fd` | — | reserved; nothing in stock RNS 1.5.2 sends it (proofs on a link use `00`, §8.5) |
+| link round trip | `fe` | data | §8.3 |
+| link request proof | `ff` | proof | §8.2 |
+
+### 5.3 Sizes
+
+| What | Bytes | How |
+|---|---|---|
+| the largest packet (MTU) | 500 | Reticulum's MTU |
+| header, one address | 19 | 2 + 16 + 1 |
+| header, with a transport id | 35 | 2 + 16 + 16 + 1 |
+| the most data a packet carries | 464 | 500 − 35 − 1: room for the larger header and one byte of access code |
+| the most plaintext in one packet encrypted to an identity | 383 | ⌊(464 − 48 − 32) / 16⌋ × 16 − 1 |
+| the most plaintext in one link packet (the link MDU) | 431 | ⌊(500 − 1 − 19 − 48) / 16⌋ × 16 − 1 |
+| a Resource part | 464 | §10.2 |
+
+Every link the browser takes part in has an MTU of 500 (§8.1), so these
+numbers hold on all of them.
+
+**Our rule** (the link MDU). The browser never sends a link packet whose
+plaintext is longer than 431 bytes. A send over the limit fails at once and
+nothing goes to the interface; anything larger is sent as a Resource
+(requests and responses: §9; LXMF messages: Retichat-js `LXMF_BEHAVIOUR.md`).
+The interface refuses any packet longer than the node takes, 500 bytes
+(`spec/`). Pinned by Retichat-js `link_mdu.test.mjs`.
+
+### 5.4 What is encrypted
+
+| Packet | Data |
+|---|---|
+| announce | not encrypted |
+| link request | not encrypted |
+| data to a single destination | encrypted to its identity (§3.2) |
+| data to a plain destination | not encrypted |
+| any proof | not encrypted |
+| data on a link, contexts keepalive (`fa`) and cache request (`08`) | not encrypted |
+| data on a link, context Resource part (`01`) | a slice of a stream that was encrypted as a whole (§10.2); not encrypted again |
+| all other data on a link | a token under the link's key (§8.2) |
+
+### 5.5 The packet hash
+
+A packet's hash is the full hash of:
+
+- the flags byte with its top four bits cleared (only the destination type and
+  packet type are left);
+- then the packet from offset 2 on, leaving out the transport id when the
+  header type is 1.
+
+So the hash does not change when a transport node adds or removes a transport
+id, changes the hop count, or rewrites the header or transport type. The
+truncated packet hash is its first 16 bytes.
+
+*Vectors: `single_packet`* (the same packet with and without a transport id
+has the same hash), *`path_response_relayed`*.
+
+### 5.6 Receiving
+
+The interface hands the stack whole packets. The stack:
+
+1. drops a packet with bit 7 of the flags set, since it carries an interface
+   access code the browser does not have;
+2. drops a packet too short to hold its header and at least one byte of data;
+3. drops a packet whose hop count is 128 or more, the most Reticulum allows;
+4. adds 1 to the hop count;
+5. hands the packet on according to its type:
+
+| Packet | Goes to |
+|---|---|
+| announce | §6.3. An announce of one of the browser's own destinations is ignored. |
+| data, destination type link | the link with that id, if there is one (§8.4) |
+| data, other destination types | the browser's own destination with that hash and type, if there is one (§7.2) |
+| link request | the browser's own destination with that hash and type, if it accepts links (§8.1) |
+| proof, context `ff` | the browser's pending link with that id (§8.2) |
+| proof, context `05` | the link with that id, for its outgoing Resource (§10.6) |
+| any other proof | the link with that id, if there is one (§8.5); otherwise the browser's record of the packet it proves (§7.4) |
+
+A packet for something the browser does not have is dropped, silently.
+
+Stock RNS also drops a packet whose hash it has seen recently. The browser
+keeps no such list: its PHP node drops repeats before delivering (`spec/`),
+and LXMF drops a message it has already had.
+
+### 5.7 Sending
+
+The browser writes every packet with header type 0 (one address), transport
+type 0 (broadcast) and 0 hops. It never writes a transport id: its PHP node is
+the next hop for everything, and the node adds the transport id toward the
+rest of the network itself (`spec/`). (A stock endpoint adds a transport id
+when its path to a destination is longer than one hop. The browser keeps no
+path table, and its node does not need one.)
+
+The interface carries packets to the node in the order the stack gives them
+(`spec/`).
+
+The interface can report later that packets it had accepted will never leave,
+because the exchange that was to carry them failed. It names each such packet
+by its full hash (`spec/` calls this "lost"). What the stack does with the
+report is in §8.9 (link requests) and §9.3 (requests).
+
+## 6. Announces
+
+### 6.1 Layout and signature
+
+An announce is packet type 1 to a single destination, context `00` (or `0b`
+when it answers a path request), sent with header type 0 and 0 hops. Its data:
+
+| Field | Length | Content |
+|---|---|---|
+| public key | 64 | the destination's identity (§3.1) |
+| name hash | 10 | §4.1 |
+| random hash | 10 | 5 random bytes, then the emission time: whole seconds, 5 bytes big-endian |
+| ratchet | 32 | the public key of the newest ratchet; present only when the context flag is set |
+| signature | 64 | Ed25519, by the identity |
+| app data | the rest | may be empty |
+
+The signature covers the destination hash, then the public key, the name
+hash, the random hash, the ratchet (when present) and the app data.
+
+The emission time is how transport nodes tell a newer announce of a
+destination from an older one. So it must be the real time of each announce,
+and the 5 random bytes must differ between announces. (Pinned by Retichat-js
+`announce_emission_time.test.mjs`.)
+
+Without a ratchet or app data an announce's data is 148 bytes; with a ratchet,
+180. A transport node relays an announce with a 35-byte header, so for the
+whole to stay within 500 bytes the app data should be at most 285 bytes with a
+ratchet (317 without).
+
+*Vectors: `announce_without_ratchet`, `announces_with_ratchets`.*
+
+### 6.2 Making an announce
+
+Only the browser's own single destinations announce. To make one:
+
+1. if the destination has ratchets, rotate them when due (§4.3);
+2. make the random hash: 5 random bytes, then the time now in whole seconds;
+3. sign, and lay out the data as in §6.1; set the context flag if a ratchet
+   is carried.
+
+What the web client announces, when, and with what app data, is LXMF's
+business (Retichat-js `LXMF_BEHAVIOUR.md`). The browser does not answer path
+requests itself; its node does (`spec/`), so the browser never sends context
+`0b`.
+
+### 6.3 Checking a received announce, and what is remembered
+
+An announce is accepted only when all of these hold:
+
+1. its data is at least 148 bytes, or 180 when the context flag is set;
+2. the signature checks out over the signed fields (§6.1) with the announced
+   public key;
+3. the destination hash is the truncated hash of the announced name hash then
+   the truncated hash of the announced public key;
+4. if a public key is already known for that destination hash, the announced
+   one is the same. A different key for a known address is refused: it is a
+   collision or an attempt to take over the address. (The code this replaces
+   does not make this check; stock RNS does.)
+
+Its header type, transport id and emission time are not checked by an
+endpoint.
+
+When it is accepted, the browser remembers, for that destination hash:
+
+- the public key, and the app data (an announce with nothing after the
+  signature has none);
+- the ratchet, if one is carried, as the destination's newest ratchet, with
+  the time it was received. It replaces any ratchet known before, even if the
+  announce is older. Stock RNS does not compare them either.
+- the hop count as received (after adding 1), which sets how long a link
+  attempt to it may take (§8.9).
+
+The announce is then handed to the application with its destination hash,
+public key, name hash, app data and hops. The application tells kinds of
+destination apart by the name hash.
+
+How long remembered keys and ratchets are kept is in §11.
+
+### 6.4 Path requests and answers
+
+To have the network send a destination's announce (to learn its key, or so
+the nodes on the way learn a fresh path), the browser sends a path request:
+
+- a data packet, header type 0, to the plain destination
+  `rnstransport.path.request` (hash `6b9f66014d9853faab220fba47d02761`),
+  context `00`;
+- its data: the hash of the destination wanted (16 bytes), then a random tag
+  (16 bytes), new for each request.
+
+Nodes use the tag to recognise copies of one request.
+
+A node that knows the destination answers with its announce, context `0b`. It
+arrives as any announce does, usually relayed by a transport node with header
+type 1 and that node's transport id, and is checked and remembered as in
+§6.3. There is no other answer, and no answer at all when no node knows the
+destination.
+
+The browser keeps no path table: an announce is all it knows about a path.
+When the web client asks for a path is the application's choice (LXMF, RFed).
+
+(Transport nodes put their own identity hash between the destination hash and
+the tag, making 48 bytes. Nodes accept both forms; an endpoint sends the
+32-byte one. Today's web client sends the 48-byte form with the hash of a
+throwaway identity, which no node can mistake for a path, so it changes
+nothing.)
+
+*Vectors: `path_request`, `path_response_relayed`.*
+
+## 7. Packets to a single destination, and their proofs
+
+### 7.1 Sending
+
+A packet to someone else's single destination:
+
+- packet type 0 (data), destination type 0, header type 0, context `00`,
+  0 hops;
+- addressed to the destination hash;
+- its data is the plaintext encrypted to the destination's identity, to the
+  newest ratchet remembered for it if there is one (§3.2).
+
+The plaintext can be at most 383 bytes. The sender keeps the packet's full
+hash, to match a proof (§7.4).
+
+*Vector: `single_packet`.*
+
+### 7.2 Receiving
+
+The browser's destination decrypts the data (§3.3). If it cannot, the packet
+is dropped and not proved. Otherwise the plaintext goes to the destination's
+owner, with the packet: its hash, its hops, and the ratchet id that opened it
+(none when the identity key did).
+
+The browser's destinations prove nothing by themselves. LXMF proves a message
+it accepts (Retichat-js `LXMF_BEHAVIOUR.md`), as stock LXMF does.
+
+### 7.3 Proving a packet
+
+A proof says that the destination a packet was written to received it. It is:
+
+- packet type 3 (proof), destination type 0, header type 0, context `00`
+  (flags `03`);
+- addressed to the truncated hash of the packet proved;
+- its data is the Ed25519 signature, by the proving destination's identity,
+  of the full hash of the packet proved: 64 bytes.
+
+This short form is what stock RNS sends. A long form also exists, the full
+hash of the packet (32 bytes) then the same signature: 96 bytes. Stock RNS
+accepts both for packets to a destination. The browser sends the short form.
+
+*Vector: `single_packet_proof`.*
+
+### 7.4 Checking a proof
+
+A proof addressed to the truncated hash of a packet the browser sent to a
+single destination proves that packet when:
+
+- it is 64 bytes and is a valid signature, by the recipient's identity, of
+  the packet's full hash; or
+- it is 96 bytes, its first 32 bytes are the packet's full hash, and the rest
+  is a valid signature of it, as above.
+
+Anything else is ignored. How long to wait for a proof is the application's
+choice (LXMF).
+
+(The code this replaces takes any proof addressed to the truncated hash as
+proving the packet, without checking the signature. A forged proof would then
+show the user a message as delivered when it was not; stock RNS checks it,
+and so must the browser.)
+
+## 8. Links
+
+A link is an encrypted, two-way channel between an initiator and a single
+destination. Its id, the link id, is used as the destination hash of every
+packet on it (destination type 3).
+
+### 8.1 The link request
+
+To open a link to a single destination whose public key is known, the
+initiator makes a new X25519 key pair and a new Ed25519 key pair, both used
+for this link only. It sends:
+
+- packet type 2 (link request), destination type 0, header type 0, context
+  `00`, to the destination hash;
+- its data: the new X25519 public key (32 bytes), then the new Ed25519 public
+  key (32 bytes).
+
+Stock RNS 1.5.2 adds three **signalling bytes** after the two keys: the MTU
+the initiator wants and the link mode, in 24 bits, big-endian. The mode is
+the top 3 bits, the MTU the low 21. Mode 1 is AES-256-CBC, the only mode in
+use, so a request for MTU 500 ends in `2001f4`. A request without the three
+bytes means MTU 500 and mode 1.
+
+The browser sends its requests without signalling bytes, 64 bytes of data.
+Its links always have an MTU of 500.
+
+**The link id** is the truncated hash of the request packet's hashable part
+(§5.5) with the signalling bytes, when present, removed from its end. It is
+the same at both ends, and stays the same whatever transport nodes do to the
+header or to the signalling bytes on the way.
+
+**As the responder.** When a link request reaches one of the browser's own
+destinations that accepts links:
+
+1. Its data must be exactly 64 or 67 bytes; anything else is refused.
+2. With signalling bytes, their mode must be 1; any other mode is refused.
+   The MTU asked for is not used: the browser's links have an MTU of 500.
+3. The responder makes a new X25519 key pair for the link, works out the link
+   id, and derives the link key (§8.2).
+4. It answers with the link proof (§8.2) and waits for the round-trip packet
+   (§8.3). Until then the link is in its handshake.
+
+*Vectors: `link_establishment`* (a stock initiator with signalling bytes),
+*`link_request_without_signalling`* (the browser's form, answered by stock
+RNS).
+
+### 8.2 The link proof and the link key
+
+The responder's answer:
+
+- packet type 3 (proof), destination type 3 (flags `0f`), header type 0,
+  context `ff`, addressed to the link id;
+- its data: a signature (64 bytes), then the responder's new X25519 public
+  key for the link (32 bytes), then, optionally, signalling bytes (3).
+
+The signature is by the destination's identity, of: the link id, the
+responder's X25519 public key for the link, the destination identity's
+Ed25519 public key, and the signalling bytes when they are sent.
+
+Stock RNS sends the signalling bytes with the MTU it settled on. The browser,
+as a responder, sends none (96 bytes of data), and stock initiators then take
+the link's MTU to be 500.
+
+**The initiator** checks a proof for its pending link with that id:
+
+1. Its data must be 96 or 99 bytes.
+2. With signalling bytes, their mode must be the link's mode (1).
+3. The signature must check out with the destination's identity, over the
+   fields above (with the signalling bytes when they were sent).
+
+A proof that fails any check never brings the link up. (Stock RNS, and the
+code this replaces, take no further proof for that attempt after one with a
+bad signature, and the attempt then waits out its time.)
+
+**The link key.** Both ends agree a shared secret from their own X25519
+private key for the link and the other end's public key for the link, and
+derive the 64-byte link key from it with the link id as salt (§2.3). Every
+encrypted packet on the link is a token under this key.
+
+**Who signs what on a link.** The initiator signs with the Ed25519 key it
+made for the link (its public half went in the request). The responder signs
+with its destination's identity. Each end checks the other's signatures with
+those keys.
+
+*Vectors: `link_establishment`, `link_request_without_signalling`,
+`link_proof_without_signalling`* (the browser's form of the proof, made by the
+rules above and accepted by a stock RNS initiator).
+
+### 8.3 The round-trip packet, and the link coming up
+
+When the initiator accepts the proof:
+
+1. it measures the round trip: the time from sending the request to receiving
+   the proof;
+2. the link is up (active) at the initiator;
+3. it sends the round-trip packet: data on the link, context `fe`, whose
+   plaintext is the measured round trip in seconds as a msgpack float64.
+
+When the responder receives the round-trip packet and can open it, it takes
+as the link's round trip the larger of the value received and its own
+measurement (from sending the proof to receiving this packet). The link is
+then up at the responder too, and its owner is told of the new link.
+
+*Vector: `link_establishment`.*
+
+### 8.4 Packets on a link
+
+Every packet on a link is addressed to the link id with destination type 3,
+header type 0, 0 hops, and has its plaintext encrypted under the link key,
+except as §5.4 says. Ordinary data (context `00`) goes to the link's owner.
+
+A link that is closed sends nothing: a send on it fails at once.
+
+*Vector: `link_data`.*
+
+### 8.5 Proofs of packets on a link
+
+A packet on a link is proved with:
+
+- packet type 3 (proof), destination type 3 (flags `0f`), context `00`,
+  addressed to the link id;
+- its data: the full hash of the packet proved (32 bytes), then the prover's
+  signature of that hash (64 bytes), signed as §8.2 says (the initiator with
+  its link key, the responder with its identity).
+
+The sender of the proved packet checks that the hash is one it sent on that
+link and that the signature checks out with the other end's key. A valid proof
+also counts as hearing from the other end (§8.7).
+
+On a link, stock RNS proves ordinary data packets only when the destination
+was set to prove everything, or when its application asks. Requests,
+responses and the link's own packets are never proved this way.
+
+*Vector: `link_data`* (a packet each way, each with its proof).
+
+### 8.6 Identify
+
+The initiator can tell the responder who it is, over the encrypted link, so
+no one else learns it:
+
+- data on the link, context `fb`;
+- its plaintext: the initiator's identity public key (64 bytes), then that
+  identity's signature of the link id then that public key (64 bytes).
+
+The responder checks the signature and, if it holds, takes the identity as
+the link's remote identity. It does so only for the first valid identify; a
+later one is ignored. A responder never identifies.
+
+*Vector: `identify`.*
+
+### 8.7 Keepalive, stale and close
+
+A link that carries nothing must still show that both ends are there, or the
+transport nodes on its path forget it.
+
+**The keepalive interval** is set from the link's round trip: 360 / 1.75
+times the round trip, but at least 5 seconds and at most 360. (A round trip of
+1.75 seconds or more gives 360.) Before the link is up, it is 360. The **stale
+time** is twice the keepalive interval.
+
+**Last heard** is the latest of: the last packet received on the link, the
+last valid proof of one of its own packets (§8.5), and the time the link came
+up.
+
+**The initiator pings.** When either nothing has been heard for a keepalive
+interval or nothing has been sent for one, and its last ping is at least a
+keepalive interval old, the initiator sends a keepalive: context `fa`, the one
+byte `ff`, not encrypted. A responder never pings. An initiator ignores a
+`ff` it receives.
+
+**The responder answers.** When a responder receives `ff`, it answers with
+`fe` (context `fa`, not encrypted), but only if it has sent nothing for a
+keepalive interval: anything it sent more recently already told the initiator
+that the link is alive.
+
+**Our rule** (the responder's gate). The keepalive interval the responder
+waits out before answering is the initiator's, worked out from the round trip
+the initiator reported in its round-trip packet, not the responder's own.
+Stock RNS uses its own, and since its round trip is the larger of the two
+measurements its interval can be the longer one: gated by it, every ping went
+unanswered until the initiator's stale time closed the link. Decided
+2026-10-01. Pinned by Retichat-js `link_keepalive.test.mjs`.
+
+**Stale.** When nothing has been heard for the stale time, the link becomes
+stale. An initiator sends one more ping as it does. Any packet received on a
+stale link makes it active again; a proof alone does not.
+
+**Closing a stale link.** If the link is still stale 4 round trips plus 5
+seconds after it became stale, the end sends a link close (§8.8) and the link
+is closed, timed out. (Stock RNS closes about 5 seconds after.)
+
+*Vector: `keepalive`.*
+
+### 8.8 Closing
+
+Either end can close a link:
+
+- data on the link, context `fc`, whose plaintext is the link id;
+- the receiver checks that the plaintext is its link id, and then closes the
+  link too.
+
+A link that is closed, by either end or by a timeout, fails every request
+waiting on it (§9.3) and cancels every Resource it carries (§10.7). Its keys
+are forgotten. A link that is still pending is closed without sending
+anything.
+
+*Vector: `link_close`.*
+
+### 8.9 Timings, and our rules for link attempts
+
+**The initiator's wait for the proof** is 6 seconds plus 6 seconds per hop to
+the destination, counting at least one hop. The hops are those of the
+announce that brought the destination's key (§6.3). If no valid proof has
+arrived by then, the attempt has failed, timed out, and the link is closed.
+
+**Our rule:** when the hop count is not known, the browser counts 4, the
+longest chain it sits behind: browser, PHP node, PHP peer, the gateway's
+bridge, the backbone. So the wait is 30 seconds. (Stock RNS works it out from
+its path table.)
+
+**Our rule** (a lost link request fails at once). When the interface reports
+the link request lost (§5.7), it will never reach the destination: the
+attempt has failed and the link is closed at once, rather than at the end of
+its wait. An exchange that was only abandoned is no proof that the request
+never left (the node may have taken it, and the proof may still come), so it
+fails nothing. Pinned by Retichat-js `link_request_lost.test.mjs`.
+
+**The responder's wait for the round-trip packet** is 6 seconds per hop of
+the request (at least one) plus 360 seconds. If it has not come by then, the
+link is forgotten.
+
+These waits are ceilings, so that every attempt reaches an end. They are not
+what a link is expected to take (DESIGN_PRINCIPLES §1 and §4).
+
+## 9. Requests and responses
+
+Either end of a link can send the other a request, and the other answers it
+with a response. The web client sends requests on links it opened (to RFed
+nodes and to LXMF propagation nodes), and also answers requests that a node
+sends to it on those same links (RFed delivering to the device).
+
+### 9.1 The request
+
+A request names a path, such as `/example/echo`, and carries any msgpack
+value as its data (nil when there is none).
+
+**The packed request** is a msgpack array of three:
+
+1. the time of the request, a float64;
+2. the path hash: the truncated hash of the path, as UTF-8 (16 bytes, bin);
+3. the data.
+
+If the packed request is 431 bytes or less, it goes as one packet: data on the
+link, context `09`, encrypted under the link key. Its **request id** is the
+truncated hash of that packet (§5.5).
+
+If it is longer, it goes as a Resource marked as a request (§10.9), and its
+request id is the truncated hash of the packed request itself.
+
+The receiver of a request looks up a handler by the path hash. If it has
+none, or the handler does not allow the requester, nothing is sent back, and
+the requester's wait runs out. A destination can limit the size of requests
+it takes; a request packet over the limit is ignored, and a request Resource
+over it is refused at its advertisement (§10.9).
+
+*Vector: `request_response`.*
+
+### 9.2 The response
+
+**The packed response** is a msgpack array of two: the request id (16 bytes,
+bin), then the response's data.
+
+If it is 431 bytes or less it goes as one packet: data on the link, context
+`0a`, encrypted. Otherwise it goes as a Resource marked as a response, which
+carries the request id (§10.9).
+
+A response is matched to the waiting request by its request id. A response
+for no waiting request is ignored. A requester can limit the size of the
+response it takes; one over the limit is refused, and the request fails.
+
+*Vectors: `request_response`, `request_and_response_as_resources`.*
+
+### 9.3 Waits, and our rules for requests
+
+**The request's wait.** A request waits for its response to begin. By
+default the wait is 6 round trips of the link plus 11.25 seconds; the caller
+can give its own. It starts when the request is delivered:
+
+- for a request sent as a packet, when it is sent;
+- for a request sent as a Resource, when the other end has proved the
+  Resource (§10.6). An upload that takes longer than the wait is not counted
+  against it.
+
+The response **begins** when a response packet arrives or a response
+Resource is accepted. From then on the wait no longer applies, and the
+response's own transfer decides: it completes, and the request is answered,
+or it fails, and the request fails at once.
+
+**Our rule** (a request sent as a packet times out). A request sent as a
+packet fails when its wait runs out without a response beginning. (In stock
+RNS such a request is never failed by its wait.) Pinned by Retichat-js
+`link_request_resource.test.mjs`.
+
+**Our rule** (a lost request fails at once). A request sent as a packet that
+every interface it went to reports lost (§5.7) fails at once, saying it was
+lost. The caller can ask for a request not to be failed this way; it then
+waits for its response or its wait. An abandoned exchange fails nothing, as
+in §8.9. Pinned by Retichat-js `link_request_lost.test.mjs`.
+
+**Our rule** (a split response). Between two segments of a response sent as a
+split Resource (§10.8), the request waits again for the next segment, up to
+its whole wait, counted from the end of the previous segment. If the wait runs
+out, the request fails and the segments already received are dropped.
+
+**Other ways a request fails, at once:** the link closes; the link is closed
+when the request is sent (nothing is sent); the response is refused for its
+size; the response transfer fails; a request sent as a Resource is not
+delivered.
+
+**Our rule** (the response watch). DESIGN_PRINCIPLES §1: once the other end
+holds a request (from its delivery, above), its response must begin within 5
+seconds. A response that begins later is logged as a §1 violation, once per
+request; exactly 5 seconds is within the rule. The watch decides nothing: the
+request still waits, and its wait and its response decide how it ends. A
+caller that watches a request itself can turn the link's watch off for it, so
+there is one watch per request. Pinned by Retichat-js
+`request_response_rule.test.mjs`.
+
+## 10. Resources
+
+A Resource carries data too large for one packet over a link: the whole is
+encrypted once, cut into parts, and advertised; the receiver asks for the
+parts it lacks, window by window, and proves the whole when it has it.
+
+### 10.1 Sizes
+
+| What | Value |
+|---|---|
+| a part | 464 bytes (the link's MTU minus 35 minus 1); the last part may be shorter |
+| a map hash | 4 bytes |
+| map hashes in one advertisement or hashmap update | at most 74: ⌊(431 − 134) / 4⌋, where 134 bytes of an advertisement are not hashmap |
+| the largest segment | 1,048,575 bytes (1 MiB − 1) of data |
+| the largest advertised transfer | 3 × 1,048,575 bytes; an advertisement claiming more is not valid (stock RNS closes the link on an advertisement it cannot read) |
+
+### 10.2 Preparing the data
+
+The sender of a Resource:
+
+1. takes the data;
+2. may compress it with bzip2; stock RNS does so whenever bzip2 makes it
+   smaller, unless its application says not to;
+3. puts 4 random bytes in front of the (compressed or plain) data;
+4. encrypts the result as one token under the link key: this is the
+   **stream**;
+5. cuts the stream into parts of 464 bytes.
+
+It also makes:
+
+- a **random hash** of 4 random bytes (not the same bytes as the prefix);
+- the **Resource hash**: the full hash of the data (before compression, and
+  without the prefix) then the random hash;
+- the **map hash** of each part: the first 4 bytes of the hash of the part
+  then the random hash;
+- the **expected proof**: the full hash of the data then the Resource hash.
+
+If two parts close together get the same map hash, the receiver could not
+tell them apart. Stock RNS makes a new random hash and starts the map hashes
+over when one of the last 224 map hashes repeats.
+
+*Vectors: `resource_small`, `resource_compressed`.*
+
+### 10.3 The advertisement
+
+The sender advertises the Resource with data on the link, context `02`,
+encrypted. Its plaintext is a msgpack map with these keys, in this order:
+
+| Key | Value |
+|---|---|
+| `t` | the length of the stream (the transfer size) |
+| `d` | the length of the data, uncompressed; for a split Resource, of the whole data |
+| `n` | the number of parts |
+| `h` | the Resource hash (32 bytes) |
+| `r` | the random hash (4 bytes) |
+| `o` | the Resource hash of the first segment; for an unsplit Resource, the same as `h` |
+| `i` | this segment's number, from 1 |
+| `l` | the number of segments |
+| `q` | the request id this Resource carries, or nil (§10.9) |
+| `f` | flags, below |
+| `m` | the map hashes of the first 74 parts, or of all parts if fewer |
+
+The flags:
+
+| Bit | Value | Meaning |
+|---|---|---|
+| 0 | `01` | encrypted: always set |
+| 1 | `02` | compressed |
+| 2 | `04` | split into segments |
+| 3 | `08` | carries a request |
+| 4 | `10` | carries a response |
+| 5 | `20` | the data starts with metadata |
+
+The receiver works out the number of parts itself, as `t` divided by 464,
+rounded up.
+
+*Vectors: `resource_small`, `resource_hashmap_update`, `resource_split`.*
+
+### 10.4 Asking for parts, and hashmap updates
+
+The receiver keeps a **window**: how many parts it asks for at a time. It
+asks for the first missing parts it knows the map hashes of, up to the
+window, with data on the link, context `03`, encrypted. The plaintext:
+
+| Field | Length | Content |
+|---|---|---|
+| more hashmap wanted | 1 | `00`, or `ff` when the receiver has reached the end of the map hashes it knows |
+| last known map hash | 4 | only with `ff`: the map hash of the last part it knows of |
+| Resource hash | 32 | |
+| map hashes wanted | 4 each | the parts asked for |
+
+When it has every part asked for, it asks again, with a window one larger,
+until all parts are in.
+
+The sender answers a request by sending each part named, as it is, in a
+packet of its own (§10.5). When the request says `ff`, the sender also sends
+the next map hashes: it finds the last known map hash among its parts, and
+that part must end a block of 74 (its position from 1 is a multiple of 74),
+otherwise it cancels the Resource. It sends a **hashmap update**: data on the
+link, context `04`, encrypted, whose plaintext is the Resource hash (32
+bytes) then a msgpack array of two: the block number (the first block of 74
+is 0, so the first update is block 1) and the map hashes of that block. The
+receiver files them by block number, then asks for parts again.
+
+**The window.** The receiver keeps the window between a floor and a ceiling.
+The window starts at 4, or at the window the previous Resource received on
+the same link ended with; the floor starts at 2 and the ceiling at 10.
+
+- Each time every part asked for has come, the window grows by one if it is
+  below the ceiling, and the floor rises by one if the window is then more
+  than 3 above it.
+- When parts do not come in time (§10.10) and the window is above the floor,
+  the window shrinks by one; then, if the ceiling is above the floor, the
+  ceiling shrinks by one, and by one more if it is still more than 3 above
+  the window. Either way the receiver then asks again for what is still
+  missing.
+- The receiver measures the rate of each round in two ways: the request and
+  the first part that answers it, over the time between them; and all the
+  parts of the round, over the time from the request to the last of them.
+  Each measure above 6,250 bytes a second (50 kbit/s) counts as a fast round,
+  and after 4 fast rounds the ceiling becomes 75. A round whose parts came at
+  less than 250 bytes a second, before any fast round, counts as very slow,
+  and after 2 of those the ceiling becomes 4.
+
+The window only ever changes the receiver's requests; nothing about it is
+sent.
+
+*Vector: `resource_hashmap_update`* (80 parts: eleven requests as the window
+grows, one of them with `ff`, and one hashmap update).
+
+### 10.5 Parts
+
+Each part goes as data on the link, context `01`. Its data is the part, the
+slice of the stream, not encrypted again. The receiver finds which part it is
+by its map hash, looking only within its current window from the first part
+it lacks; a part it does not expect is ignored. Several Resources can be in
+flight on one link, and each takes only its own parts. (Stock RNS sends one
+Resource at a time on a link and holds the next until the first is done; it
+receives several side by side.)
+
+*Vector: `resource_small`* (every packet of one transfer, in order).
+
+### 10.6 Assembly and the proof
+
+When the receiver has every part, it joins them into the stream, opens the
+token, drops the 4-byte prefix, decompresses if the Resource is compressed,
+and checks that the full hash of the data then the random hash is the
+Resource hash. If it is not, the Resource is corrupt: it ends as failed at the
+receiver and is not proved, so the sender gives up when its wait for the proof
+runs out. (When decompression fails, stock RNS also refuses the Resource,
+§10.7, and closes the link.)
+
+If it is, the receiver proves the Resource:
+
+- packet type 3 (proof), destination type 3, context `05`, addressed to the
+  link id, not encrypted;
+- its data: the Resource hash (32 bytes), then the full hash of the data then
+  the Resource hash (32 bytes).
+
+The sender checks that the second half is its expected proof; the Resource is
+then complete at both ends. A proof that does not match is ignored.
+
+*Vector: `resource_small`.*
+
+### 10.7 Cancel and refuse
+
+- The sender gives up with data on the link, context `06`, encrypted, whose
+  plaintext is the Resource hash.
+- The receiver refuses an advertisement, or gives up, with context `07`, the
+  same plaintext.
+
+Either one ends the Resource at the other end. When a link closes, every
+Resource on it ends as failed.
+
+*Vector: `resource_cancels`.*
+
+### 10.8 Split Resources
+
+Data longer than 1,048,575 bytes goes as a split Resource: segments of
+1,048,575 bytes of data each (the last shorter), each sent as a Resource of
+its own, one after another. Every segment has the split flag, its number in
+`i`, the number of segments in `l`, the whole data's length in `d`, and the
+first segment's Resource hash in `o`. Each segment has its own prefix, random
+hash, Resource hash and proof, worked out over its own share of the data. The
+sender advertises the next segment once the previous one is proved.
+
+The receiver puts the segments' data together in order. The whole has arrived
+when the segment numbered `l` is complete.
+
+The browser receives split Resources. It sends at most 1,048,575 bytes as one
+Resource and never sends a split one.
+
+*Vector: `resource_split`* (the advertisements of the two segments of 1.5
+MiB).
+
+### 10.9 Requests and responses as Resources
+
+A request too long for a packet (§9.1) goes as a Resource whose data is the
+packed request, with the request id in `q` and the request flag (`08`) set. A
+response too long for a packet (§9.2) goes as a Resource whose data is the
+packed response, with the request id in `q` and the response flag (`10`) set.
+
+The receiver of an advertisement decides in this order:
+
+1. With `q` and the request flag set, it is a request. When the link's end
+   has request handlers, it is taken if the data length `d` is within the
+   size of request it takes, and refused if not, whatever the link says about
+   other Resources. With no request handlers it is ignored. When it
+   completes, the request is handled as in §9.1, its id being the truncated
+   hash of the packed request. (An advertisement with both flags set counts
+   as a request.)
+2. With `q` and the response flag set, it is a response. It is taken only for
+   a waiting request with that id, and only if `d` is within the size of
+   response that request takes; if it is not, it is refused and the request
+   fails (§9.3). A response for no waiting request is ignored.
+3. Otherwise it is an ordinary Resource, and the link's owner has said which
+   it takes: none (the advertisement is ignored), all, or each one as the
+   owner judges it from its advertisement (taken or refused).
+
+*Vector: `request_and_response_as_resources`.*
+
+### 10.10 Timings, retries, and what the web client takes
+
+These are Reticulum's own retransmissions, which DESIGN_PRINCIPLES §3
+allows.
+
+| Who | Waiting for | How long | Then |
+|---|---|---|---|
+| sender | a request for parts, after advertising | 6 round trips + 1 s (for a request sent as a Resource, the request's own wait + 1 s) | advertise again, up to 4 times; then cancel |
+| sender | more requests, once transferring | 6 round trips × 16 + 10 s + 68 s | cancel |
+| sender | the proof, after the last part | 3 round trips + 10 s | wait again, up to 3 times; then cancel |
+| receiver | the parts it asked for | **Our rule:** the larger of 4 s and 6 round trips, plus 0.5 s for each retry already used | shrink the window and ask again, up to 16 times; then give up |
+
+(The 68 seconds are the sum of 0.5 s × 1, 2, … 16. Stock RNS asks the
+network's cache for a missing proof; the browser has no cache to ask and waits
+again instead. Stock RNS works the receiver's wait out from its expected rate;
+the browser's simpler wait is ours.) Each part or hashmap update received
+gives the receiver its 16 retries back; each request received gives the
+sender its count back.
+
+**Our rule** (a transfer must keep moving). DESIGN_PRINCIPLES §1, bulk
+transfers (decided 2026-09-30): a Resource's whole duration is not held to 5
+seconds, but from its advertisement on it must show progress at least every
+5 seconds: a part received, a request answered, a hashmap update, the proof.
+A silence longer than 5 seconds is logged as a §1 violation, once per silence;
+exactly 5 seconds is within the rule. A re-advertisement is not progress. The
+watch never fails a transfer: the Resource's own events (complete, failed,
+cancelled, link closed) decide. Every Resource is watched, sent or received,
+data, request or response, and so is the wait between two segments of a split
+Resource. Pinned by Retichat-js `bulk_transfer_rule.test.mjs`.
+
+**What the web client takes today:**
+
+- encrypted Resources, split or not, carrying data, requests or responses;
+- it **refuses** a compressed Resource (flag `02`): browsers have no built-in
+  bzip2. A stock sender compresses whenever bzip2 helps, so a compressible
+  Resource from stock RNS fails at the browser. The format above is complete
+  should the browser take them: decompress with bzip2, and give up on a
+  stream that does not end, or that grows past 64 MiB;
+- it refuses a Resource with metadata (flag `20`).
+
+The advertisement it refuses gets a refusal (context `07`).
+
+## 11. What is stored, and for how long
+
+| What | Where | For how long |
+|---|---|---|
+| the identity's private key | the application's storage | until the user removes it |
+| its own ratchets (private) | the application's storage, signed (§4.3) | the newest 512 |
+| public keys and app data from announces | memory | the page's life; the application keeps its contacts' keys (LXMF) |
+| ratchets announced by others | memory, and the application's storage for the destinations it keeps | used only while less than 30 days old, counted from when received |
+| links, requests waiting, Resources in flight | memory | until they end; nothing of a link survives the page |
+| paths | not kept | — |
+
+A remembered ratchet older than 30 days is not used to encrypt (§3.2); the
+destination's identity key is used instead, until a newer announce brings a
+new ratchet.
+
+## 12. The vectors
+
+`vectors/reticulum_vectors.json`, made by `vectors/make_reticulum_vectors.py`
+from stock RNS 1.5.2. All byte strings are hex. Every vector has a `pins`
+field naming the section above it pins.
+
+| Vector | Pins |
+|---|---|
+| `identity_alice`, `identity_bob`, `identity_node` | §3.1 |
+| `hkdf` | §2.3 |
+| `token` | §2.4 |
+| `signature` | §3.4 |
+| `encrypt_to_identity`, `encrypt_to_ratchet` | §3.2, §3.3 |
+| `destination_hashes` | §4.1 |
+| `announce_without_ratchet` | §6.1, §6.2 |
+| `announces_with_ratchets` | §4.3, §6.1 |
+| `path_request` | §6.4 |
+| `path_response_relayed` | §5.1, §5.5, §6.4 |
+| `single_packet`, `single_packet_proof` | §5.5, §7 |
+| `link_establishment` | §8.1, §8.2, §8.3 |
+| `link_request_without_signalling` | §8.1, §8.2 |
+| `link_proof_without_signalling` | §8.2 |
+| `link_data` | §8.4, §8.5 |
+| `keepalive` | §8.7 |
+| `identify` | §8.6 |
+| `request_response` | §9.1, §9.2 |
+| `resource_small` | §10.2–§10.6 |
+| `resource_hashmap_update` | §10.4 |
+| `resource_cancels` | §10.7 |
+| `resource_compressed` | §10.2, §10.10 |
+| `request_and_response_as_resources` | §10.9 |
+| `resource_split` | §10.8 |
+| `link_close` | §8.8 |
+
+Private keys are in the vectors so that every value can be worked out again;
+they are test keys made for this file and nothing else.
+
+To make the file again, or to check that stock RNS still makes the same bytes
+and that the rules above still hold:
+
+```
+.venv/bin/python -I js/vectors/make_reticulum_vectors.py
+.venv/bin/python -I js/vectors/make_reticulum_vectors.py --check
+```
