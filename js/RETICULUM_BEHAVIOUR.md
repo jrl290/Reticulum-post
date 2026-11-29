@@ -149,6 +149,41 @@ Every random value comes from the browser's cryptographic generator
 (Stock RNS makes some of these by hashing random bytes and cutting the hash
 short. Uniformly random bytes of the same length are equivalent.)
 
+### 2.7 The 5-second rule
+
+**Our rule** (DESIGN_PRINCIPLES §1, the 5-second rule, with its part on LoRa
+connections). On a fast connection, a network action that succeeds only after
+more than 5 seconds shows a fault somewhere, and is said: it is logged as a §1
+violation. Over LoRa, airtime alone can pass 5 seconds, so on a slow
+connection no 5-second limit applies. Nothing in either case changes what
+happens: each action is still decided by its own events (a proof, an
+announce, a response, a close, a failure), never by a clock.
+
+**What is watched.** The browser keeps these watches. Each starts when its
+action starts and logs once, at the moment 5 seconds have passed without what
+it waits for, so that an answer that comes late and one that never comes are
+both said; exactly 5 seconds is within the rule. None of them decides
+anything.
+
+| Watch | From | Until |
+|---|---|---|
+| a link coming up | sending the link request | its valid proof (§8.2) |
+| a path request answered | sending the path request | an announce for that destination (§6.4) |
+| a packet proved | sending a packet whose proof is awaited | its valid proof (§7.4, §8.5) |
+| a request's response beginning | the request's delivery | the response beginning (§9.3) |
+| a transfer moving | the advertisement, then each sign of progress | the next sign of progress (§10.10) |
+
+Nothing else is watched: an identify and a link close have no answer, and a
+keepalive's answer may rightly be held back (§8.7).
+
+**Fast or slow.** The browser tells the two apart as the apps do: by the round
+trip of its link to its RFed node, taken when that link comes up. A round trip
+of 1 second or less is a fast connection; more than 1 second is a slow one; and
+until such a link has come up, the connection counts as slow. The library does
+not know which link is the one to the RFed node, so its application tells it,
+each time that link comes up, with the round trip the link measured. While the
+connection is slow, the watches log nothing.
+
 ## 3. Identities
 
 ### 3.1 Keys and the identity hash
@@ -421,7 +456,9 @@ The interface hands the stack whole packets. The stack:
 
 A packet for something the browser does not have is dropped, silently. The
 transport id of a packet that has one is not checked: the destination alone
-decides where it goes.
+decides where it goes. (A stock endpoint drops a packet, other than an
+announce, whose transport id is another node's identity hash. The browser has
+no transport identity of its own, so it does not make that check.)
 
 Stock RNS also drops a packet whose hash it has seen recently. The browser
 keeps no such list. Its PHP node drops a packet it has already carried, before
@@ -496,12 +533,14 @@ requests itself; its node does (`spec/`), so the browser never sends context
 
 An announce is accepted only when all of these hold:
 
-1. its data is at least 148 bytes, or 180 when the context flag is set;
-2. the signature checks out over the signed fields (§6.1) with the announced
+1. its destination type is single (0). An announce that says any other type
+   is dropped, as stock RNS drops one;
+2. its data is at least 148 bytes, or 180 when the context flag is set;
+3. the signature checks out over the signed fields (§6.1) with the announced
    public key;
-3. the destination hash is the truncated hash of the announced name hash then
+4. the destination hash is the truncated hash of the announced name hash then
    the truncated hash of the announced public key;
-4. if a public key is already known for that destination hash, the announced
+5. if a public key is already known for that destination hash, the announced
    one is the same. A different key for a known address is refused: it is a
    collision or an attempt to take over the address. (The code this replaces
    does not make this check; stock RNS does.)
@@ -690,9 +729,14 @@ initiators then take the link's MTU to be 500.
 3. The signature must check out with the destination's identity, over the
    fields above (with the signalling bytes when they were sent).
 
-A proof that fails any check never brings the link up. (Stock RNS, and the
-code this replaces, take no further proof for that attempt after one with a
-bad signature, and the attempt then waits out its time.)
+A proof that fails any check never brings the link up.
+
+**Our rule** (chosen for this description, 2026-11-29). A proof that fails a
+check is ignored, and the link stays pending: a valid proof that arrives later,
+before the attempt's wait ends (§8.9), still brings the link up. (Stock RNS,
+and the code this replaces, take no further proof for an attempt after one
+with a bad signature, so a single forged packet spoils the attempt, which then
+waits out its time. The other end sees no difference either way.)
 
 **The link key.** Both ends agree a shared secret from their own X25519
 private key for the link and the other end's public key for the link, and
@@ -723,6 +767,16 @@ When the responder receives the round-trip packet and can open it, it takes
 as the link's round trip the larger of the value received and its own
 measurement (from sending the proof to receiving this packet). The link is
 then up at the responder too, and its owner is told of the new link.
+
+**Before the round-trip packet.** Between sending its proof and receiving the
+round-trip packet, the responder's link is in its handshake. It takes only the
+round-trip packet and a close (§8.8) and drops every other packet on the link,
+keepalives included. Its owner has not been told of the link yet, so nothing
+could take a packet anyway: stock RNS, too, hands such a packet to nobody,
+and handles no request, response or Resource on a link that is not up. If the
+round-trip packet is lost, the initiator's pings then go unanswered, and the
+initiator closes the link when it goes stale (§8.7), which ends the handshake
+too.
 
 *Vector: `link_establishment`.*
 
@@ -805,6 +859,11 @@ measurements its interval can be the longer one: gated by it, every ping went
 unanswered until the initiator's stale time closed the link. Decided
 2026-10-01. Pinned by Retichat-js `link_keepalive.test.mjs`.
 
+This gate is the only place the responder uses the initiator's interval. Its
+own keepalive interval, from its own round trip (the larger of the two
+measurements, §8.3), sets everything else, its stale time included: twice its
+own interval, as in stock RNS.
+
 **Stale.** When nothing has been heard for the stale time, the link becomes
 stale. An initiator sends one more ping as it does. Any packet received on a
 stale link makes it active again; a proof alone does not.
@@ -825,8 +884,13 @@ Either end can close a link:
 
 A link that is closed, by either end or by a timeout, fails every request
 waiting on it (§9.3) and cancels every Resource it carries (§10.7). Its keys
-are forgotten. A link that is still pending is closed without sending
-anything.
+are forgotten.
+
+Only an initiator's link still waiting for its proof closes without sending
+anything: it has no key yet. Every other link sends the close when it closes,
+a responder's link in its handshake (§8.3) included, since it has the link key
+and the initiator may already take the link to be up. (Stock RNS does the
+same.)
 
 *Vector: `link_close`.*
 
@@ -886,7 +950,9 @@ The receiver of a request looks up a handler by the path hash. If it has
 none, or the handler does not allow the requester, nothing is sent back, and
 the requester's wait runs out. A destination can limit the size of requests
 it takes; a request packet over the limit is ignored, and a request Resource
-over it is refused at its advertisement (§10.9).
+over it is refused at its advertisement (§10.9). A request's size is the length
+of the packed request: the plaintext of a request packet, or the `d` of a
+request Resource, which is the same length.
 
 *Vector: `request_response`.*
 
@@ -901,7 +967,12 @@ carries the request id (§10.9).
 
 A response is matched to the waiting request by its request id. A response
 for no waiting request is ignored. A requester can limit the size of the
-response it takes; one over the limit is refused, and the request fails.
+response it takes; one over the limit is refused, and the request fails. A
+response's size is the length of the packed response: the plaintext of a
+response packet, or the `d` of a response Resource. (For a response sent as a
+packet, stock RNS measures the msgpack length of the response's data alone,
+less 2 bytes, a few bytes less than the packed response. The web client sets no
+limit on responses.)
 
 *Vectors: `request_response`, `request_and_response_as_resources`.*
 
@@ -942,10 +1013,11 @@ when the request is sent (nothing is sent); the response is refused for its
 size; the response transfer fails; a request sent as a Resource is not
 delivered.
 
-**Our rule** (the response watch). DESIGN_PRINCIPLES §1: once the other end
-holds a request (from its delivery, above), its response must begin within 5
-seconds. A response that begins later is logged as a §1 violation, once per
-request; exactly 5 seconds is within the rule. The watch decides nothing: the
+**Our rule** (the response watch, one of §2.7's watches). DESIGN_PRINCIPLES
+§1: on a fast connection, once the other end holds a request (from its
+delivery, above), its response must begin within 5 seconds. A response that
+has not begun 5 seconds after the delivery is logged as a §1 violation, once
+per request; exactly 5 seconds is within the rule. The watch decides nothing: the
 request still waits, and its wait and its response decide how it ends. A
 caller that watches a request itself can turn the link's watch off for it, so
 there is one watch per request. Pinned by Retichat-js
@@ -965,7 +1037,7 @@ parts it lacks, window by window, and proves the whole when it has it.
 | a map hash | 4 bytes |
 | map hashes in one advertisement or hashmap update | at most 74: ⌊(431 − 134) / 4⌋, where 134 bytes of an advertisement are not hashmap |
 | the largest segment | 1,048,575 bytes (1 MiB − 1) of data |
-| the largest advertised transfer | 3 × 1,048,575 bytes; an advertisement claiming more is not valid (stock RNS closes the link on an advertisement it cannot read) |
+| the largest transfer an advertisement may name | `t`, the transfer size, at most 3 × 1,048,575 bytes (§10.3) |
 
 ### 10.2 Preparing the data
 
@@ -1027,13 +1099,19 @@ The flags:
 The receiver works out the number of parts itself, as `t` divided by 464,
 rounded up.
 
+**An advertisement that is not valid.** One whose token does not open is
+dropped, like any link packet whose token does not open. One that opens but is
+not a msgpack map holding all eleven keys, or whose `t` is more than
+3 × 1,048,575, closes the link (§8.8), as stock RNS does: the other end is
+broken, and nothing more on that link can be trusted. (`d` has no limit of
+its own here; the sizes a link takes are in §10.9.)
+
 *Vectors: `resource_small`, `resource_hashmap_update`, `resource_split`.*
 
 ### 10.4 Asking for parts, and hashmap updates
 
 The receiver keeps a **window**: how many parts it asks for at a time. It
-asks for the first missing parts it knows the map hashes of, up to the
-window, with data on the link, context `03`, encrypted. The plaintext:
+asks with data on the link, context `03`, encrypted. The plaintext:
 
 | Field | Length | Content |
 |---|---|---|
@@ -1042,8 +1120,21 @@ window, with data on the link, context `03`, encrypted. The plaintext:
 | Resource hash | 32 | |
 | map hashes wanted | 4 each | the parts asked for |
 
-When it has every part asked for, it asks again, with a window one larger,
-until all parts are in.
+**Which parts a request names.** The receiver looks at as many parts in a
+row as the window, starting at the first part it lacks (the first after the
+parts it holds without a gap). It names each of them it lacks and knows the
+map hash of. At the first one whose map hash it does not know yet, it stops,
+and the request says `ff`, with the map hash of the last part it does know.
+So a window that ends exactly on the last map hash it knows makes a request
+without `ff`, and the request after it names no part and says only `ff`.
+
+**When it asks.** When every part a request named has come, it asks again,
+with the window grown as below, until all parts are in. After a request that
+says `ff`, it asks for nothing more until the hashmap update has come, even
+when every part named has come; the update's arrival makes the next request
+at once, naming, within the window, any part still missing. When parts do
+not come in time (§10.10) it asks again, and a request it makes then says
+`ff` again if the map hashes are still not known.
 
 The sender answers a request by sending each part named, as it is, in a
 packet of its own (§10.5). When the request says `ff`, the sender also sends
@@ -1057,7 +1148,11 @@ receiver files them by block number, then asks for parts again.
 
 **The window.** The receiver keeps the window between a floor and a ceiling.
 The window starts at 4, or at the window the previous Resource received on
-the same link ended with; the floor starts at 2 and the ceiling at 10.
+the same link ended with. Only the window carries over: for every Resource the
+floor starts at 2, the ceiling at 10, and the counts of fast and very slow
+rounds below at 0. A window carried over above the ceiling does not grow; it
+shrinks only when parts do not come in time, until fast rounds lift the
+ceiling again.
 
 - Each time every part asked for has come, the window grows by one if it is
   below the ceiling, and the floor rises by one if the window is then more
@@ -1067,13 +1162,20 @@ the same link ended with; the floor starts at 2 and the ceiling at 10.
   ceiling shrinks by one, and by one more if it is still more than 3 above
   the window. Either way the receiver then asks again for what is still
   missing.
-- The receiver measures the rate of each round in two ways: the request and
-  the first part that answers it, over the time between them; and all the
-  parts of the round, over the time from the request to the last of them.
-  Each measure above 6,250 bytes a second (50 kbit/s) counts as a fast round,
-  and after 4 fast rounds the ceiling becomes 75. A round whose parts came at
-  less than 250 bytes a second, before any fast round, counts as very slow,
-  and after 2 of those the ceiling becomes 4.
+- The receiver measures each round's rate twice:
+  1. when the first part answering a request arrives: the whole request
+     packet as sent and that part's whole packet as received, headers
+     included, over the time from sending the request to receiving the part;
+  2. when every part the request named has come: the data of the parts that
+     came in that round, over the time from sending the request to receiving
+     the last of them.
+
+  A measure is taken only when some time has passed; with none, there is no
+  measure. Each measure above 6,250 bytes a second (50 kbit/s) adds one to
+  the count of fast rounds, so one round can add two; when the count reaches
+  4, the ceiling becomes 75. A second measure below 250 bytes a second, while
+  the count of fast rounds is 0, adds one to the count of very slow rounds;
+  when that reaches 2, the ceiling becomes 4.
 
 The window only ever changes the receiver's requests; nothing about it is
 sent.
@@ -1140,11 +1242,19 @@ sender advertises the next segment once the previous one is proved.
 The receiver puts the segments' data together in order. The whole has arrived
 when the segment numbered `l` is complete.
 
+Between two segments the receiver keeps the segments it has and waits for the
+next segment's advertisement, with no limit of its own: they wait until the
+next segment comes or the link closes, as in stock RNS. For a response, the
+request's own wait applies (§9.3); for every split Resource, the watch of
+§10.10 logs a silence longer than 5 seconds.
+
 The browser receives split Resources. It sends at most 1,048,575 bytes as one
 Resource and never sends a split one.
 
-*Vector: `resource_split`* (the advertisements of the two segments of 1.5
-MiB).
+*Vector: `resource_split`* (1.5 MiB in two segments: how the data is made,
+its SHA-256, both advertisements, and for each segment its random prefix, IV,
+random hash, Resource hash, expected proof, and the length and SHA-256 of its
+stream, so that the stream can be made again under the link key).
 
 ### 10.9 Requests and responses as Resources
 
@@ -1170,7 +1280,8 @@ The receiver of an advertisement decides in this order:
    it takes: none (the advertisement is ignored), all, or each one as the
    owner judges it from its advertisement (taken or refused).
 
-*Vector: `request_and_response_as_resources`.*
+*Vector: `request_and_response_as_resources`* (both advertisements, with each
+Resource's random prefix, IV and whole stream).
 
 ### 10.10 Timings, retries, and what the web client takes
 
@@ -1191,11 +1302,12 @@ the browser's simpler wait is ours.) Each part or hashmap update received
 gives the receiver its 16 retries back; each request received gives the
 sender its count back.
 
-**Our rule** (a transfer must keep moving). DESIGN_PRINCIPLES §1, bulk
-transfers (decided 2026-09-30): a Resource's whole duration is not held to 5
-seconds, but from its advertisement on it must show progress at least every
-5 seconds: a part received, a request answered, a hashmap update, the proof.
-A silence longer than 5 seconds is logged as a §1 violation, once per silence;
+**Our rule** (a transfer must keep moving, one of §2.7's watches).
+DESIGN_PRINCIPLES §1, bulk transfers (decided 2026-09-30): a Resource's whole
+duration is not held to 5 seconds, but on a fast connection, from its
+advertisement on, it must show progress at least every 5 seconds: a part
+received, a request answered, a hashmap update, the proof. A silence longer
+than 5 seconds is logged as a §1 violation, once per silence;
 exactly 5 seconds is within the rule. A re-advertisement is not progress. The
 watch never fails a transfer: the Resource's own events (complete, failed,
 cancelled, link closed) decide. Every Resource is watched, sent or received,
