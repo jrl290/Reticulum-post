@@ -670,9 +670,10 @@ The responder's answer:
 - its data: a signature (64 bytes), then the responder's new X25519 public
   key for the link (32 bytes), then, optionally, signalling bytes (3).
 
-The signature is by the destination's identity, of: the link id, the
-responder's X25519 public key for the link, the destination identity's
-Ed25519 public key, and the signalling bytes when they are sent.
+The signature is by the destination's identity. Its message is the link id,
+then the responder's X25519 public key for the link, then the destination
+identity's Ed25519 public key, then the signalling bytes when they are sent
+(112 or 115 bytes).
 
 A stock RNS responder always sends the signalling bytes, with the MTU it
 settled on (500 for a request without them), so its proofs have 99 bytes of
@@ -712,7 +713,8 @@ When the initiator accepts the proof:
    the proof;
 2. the link is up (active) at the initiator;
 3. it sends the round-trip packet: data on the link, context `fe`, whose
-   plaintext is the measured round trip in seconds as a msgpack float64.
+   plaintext is nothing but the measured round trip in seconds as a msgpack
+   float64 (9 bytes: `cb` and the 8 bytes of the number).
 
 When the responder receives the round-trip packet and can open it, it takes
 as the link's round trip the larger of the value received and its own
@@ -772,7 +774,8 @@ A link that carries nothing must still show that both ends are there, or the
 transport nodes on its path forget it.
 
 **The keepalive interval** is set from the link's round trip: 360 / 1.75
-times the round trip, but at least 5 seconds and at most 360. (A round trip of
+times the round trip, in seconds with no rounding, but at least 5 seconds and
+at most 360. (A round trip of
 1.75 seconds or more gives 360.) Before the link is up, it is 360. The **stale
 time** is twice the keepalive interval.
 
@@ -803,8 +806,8 @@ unanswered until the initiator's stale time closed the link. Decided
 stale. An initiator sends one more ping as it does. Any packet received on a
 stale link makes it active again; a proof alone does not.
 
-**Closing a stale link.** If the link is still stale 4 round trips plus 5
-seconds after it became stale, the end sends a link close (§8.8) and the link
+**Closing a stale link.** If the link is still stale 4 times its round trip
+(as settled when it came up), plus 5 seconds, after it became stale, the end sends a link close (§8.8) and the link
 is closed, timed out. (Stock RNS closes about 5 seconds after.)
 
 *Vector: `keepalive`.*
@@ -868,7 +871,8 @@ value as its data (nil when there is none).
 2. the path hash: the truncated hash of the path, as UTF-8 (16 bytes, bin);
 3. the data.
 
-If the packed request is 431 bytes or less, it goes as one packet: data on the
+If the packed request (the plaintext, before encryption) is 431 bytes or
+less, it goes as one packet: data on the
 link, context `09`, encrypted under the link key. Its **request id** is the
 truncated hash of that packet (§5.5).
 
@@ -1004,7 +1008,7 @@ encrypted. Its plaintext is a msgpack map with these keys, in this order:
 | `l` | the number of segments |
 | `q` | the request id this Resource carries, or nil (§10.9) |
 | `f` | flags, below |
-| `m` | the map hashes of the first 74 parts, or of all parts if fewer |
+| `m` | bin: the 4-byte map hashes of the first 74 parts in part order (block 0, §10.4), or of all parts if fewer |
 
 The flags:
 
@@ -1101,7 +1105,7 @@ If it is, the receiver proves the Resource:
 - packet type 3 (proof), destination type 3, context `05`, addressed to the
   link id, not encrypted;
 - its data: the Resource hash (32 bytes), then the full hash of the data then
-  the Resource hash (32 bytes).
+  the Resource hash, which is the expected proof of §10.2 (32 bytes).
 
 The sender checks that the second half is its expected proof; the Resource is
 then complete at both ends. A proof that does not match is ignored.
@@ -1111,7 +1115,7 @@ then complete at both ends. A proof that does not match is ignored.
 ### 10.7 Cancel and refuse
 
 - The sender gives up with data on the link, context `06`, encrypted, whose
-  plaintext is the Resource hash.
+  plaintext is the Resource hash (32 bytes).
 - The receiver refuses an advertisement, or gives up, with context `07`, the
   same plaintext.
 
