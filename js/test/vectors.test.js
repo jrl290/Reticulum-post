@@ -363,8 +363,13 @@ test('single_packet (§7.1, §5.5)', async () => {
   assert.equal(received[0].hops, 1);
   assert.equal(received[1].hops, 1);
 
-  // Over 383 bytes of plaintext fails at once and sends nothing (§5.3).
-  await assert.rejects(alice.endpoint.send(unhex(V.destination_hashes.examples[0].destination_hash), new Uint8Array(384)), { code: 'too-long' });
+  // Up to 399 bytes of plaintext go in one packet of at most 500 bytes;
+  // over that fails at once and sends nothing (§5.3, §7.1).
+  alice.random.fallback = true;
+  await alice.endpoint.send(unhex(V.destination_hashes.examples[0].destination_hash), new Uint8Array(399));
+  const [largest] = alice.iface.take();
+  assert.equal(unhex(largest).length, 499);
+  await assert.rejects(alice.endpoint.send(unhex(V.destination_hashes.examples[0].destination_hash), new Uint8Array(400)), { code: 'too-long' });
   assert.deepEqual(alice.iface.take(), []);
 });
 

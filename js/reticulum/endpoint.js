@@ -559,7 +559,7 @@ export class Endpoint extends Emitter {
   // ---- sending to single destinations -------------------------------------
 
   /**
-   * Sends `plaintext` (at most 383 bytes) to someone else's single
+   * Sends `plaintext` (at most 399 bytes) to someone else's single
    * destination, encrypted to its newest remembered ratchet or its identity
    * (§7.1). Gives a SentPacket, whose `proved` settles when its proof comes.
    */

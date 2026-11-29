@@ -40,8 +40,10 @@ export const HEADER_LENGTH = 19; // one address: flags, hops, destination, conte
 export const HEADER_WITH_TRANSPORT_LENGTH = 35; // with a transport id
 /** The most data a packet carries: room for the larger header and one byte of access code. */
 export const MAX_DATA = MTU - HEADER_WITH_TRANSPORT_LENGTH - 1; // 464
-/** The most plaintext in one packet encrypted to an identity (§5.3). */
-export const MAX_SINGLE_PLAINTEXT = Math.floor((MAX_DATA - 48 - 32) / 16) * 16 - 1; // 383
+/** RNS's figure for one packet encrypted to an identity, with room for a transport id and an access code (§5.3). */
+export const RNS_SINGLE_PLAINTEXT = Math.floor((MAX_DATA - 48 - 32) / 16) * 16 - 1; // 383
+/** The most plaintext a packet encrypted to an identity carries with its one address: the MTU's limit (§5.3, §7.1). */
+export const MAX_SINGLE_PLAINTEXT = Math.floor((MTU - HEADER_LENGTH - 48 - 32) / 16) * 16 - 1; // 399
 /** The link MDU: the most plaintext in one link packet (§5.3). */
 export const LINK_MDU = Math.floor((MTU - 1 - HEADER_LENGTH - 48) / 16) * 16 - 1; // 431
 /** The most hops Reticulum allows; a packet received with this many or more is dropped (§5.6). */

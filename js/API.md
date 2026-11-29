@@ -76,7 +76,7 @@ await link.close();
 | `known(hash)` | `KnownDestination \| null` | What announces (or `remember`) taught us. |
 | `remember({ publicKey, name \| nameHash, destinationHash?, appData?, hops?, ratchet?, ratchetReceivedAt? })` | `Promise<KnownDestination>` | Restores a contact the application keeps (§11). Checks the hash; refuses a different key for a known address. |
 | `forget(hash)` | | |
-| `send(destinationHash, plaintext)` | `Promise<SentPacket>` | A packet to someone else's single destination, encrypted to its newest ratchet younger than 30 days, or its identity (§7.1). At most 383 bytes. |
+| `send(destinationHash, plaintext)` | `Promise<SentPacket>` | A packet to someone else's single destination, encrypted to its newest ratchet younger than 30 days, or its identity (§7.1). At most 399 bytes, which the MTU allows with one address (§5.3). |
 | `requestPath(destinationHash)` | `Promise` | A path request (§6.4). |
 | `openLink(destinationHash, options)` | `Link` | Opens a link (§8.1); throws `unknown-destination` when no key is known. `options`: `resources`, `maxRequestSize`, `proveLinkPackets`, as for own destinations, for this end. |
 | `link(id)` | `Link \| null` | |
