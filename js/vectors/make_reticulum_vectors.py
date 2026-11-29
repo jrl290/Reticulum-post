@@ -624,11 +624,17 @@ def build(work):
         resp_res = RNS.Resource(packed_response, link_b, request_id=request_id, is_response=True,
                                 advertise=False, auto_compress=False)
         resp_adv = RNS.ResourceAdvertisement(resp_res).pack()
+    req_stream = b"".join(part.data for part in req_res.parts)
+    resp_stream = b"".join(part.data for part in resp_res.parts)
+    req_plain, resp_plain = link_a.decrypt(req_stream), link_b.decrypt(resp_stream)
+    assert req_plain[4:] == packed_request and resp_plain[4:] == packed_response
     v["request_and_response_as_resources"] = {
         "pins": "10.9 requests and responses as Resources",
         "link": "link_establishment", "path": "/example/upload",
         "packed_request": h(packed_request), "request_id": h(request_id), "request_advertisement": h(req_adv),
+        "request_random_prefix": h(req_plain[:4]), "request_iv": h(req_stream[:16]), "request_stream": h(req_stream),
         "packed_response": h(packed_response), "response_advertisement": h(resp_adv),
+        "response_random_prefix": h(resp_plain[:4]), "response_iv": h(resp_stream[:16]), "response_stream": h(resp_stream),
     }
 
     # 10.8 a split Resource: the advertisements of its two segments
@@ -640,11 +646,29 @@ def build(work):
         seg2 = RNS.Resource(seg1.input_file, link_a, segment_index=2, original_hash=seg1.original_hash,
                             advertise=False, auto_compress=False)
         adv2 = RNS.ResourceAdvertisement(seg2).pack()
+    segments = []
+    for seg, start, end in ((seg1, 0, RNS.Resource.MAX_EFFICIENT_SIZE), (seg2, RNS.Resource.MAX_EFFICIENT_SIZE, len(whole))):
+        stream = b"".join(part.data for part in seg.parts)
+        plain = link_a.decrypt(stream)
+        assert plain[4:] == whole[start:end]
+        segments.append({
+            "data_from": start, "data_to": end, "random_prefix": h(plain[:4]), "iv": h(stream[:16]),
+            "stream_length": len(stream), "stream_sha256": h(hashlib.sha256(stream).digest()),
+            "random_hash": h(seg.random_hash), "resource_hash": h(seg.hash),
+            "expected_proof": h(seg.expected_proof), "parts": len(seg.parts),
+        })
     v["resource_split"] = {
         "pins": "10.8 split Resources",
         "link": "link_establishment", "data_size": len(whole),
-        "data": "fixed('resource/split', 1572864), see fixed() in this script: only the advertisements are kept",
+        "data_made_as": ("the SHA-256 of each of the ASCII strings 'Reticulum-post js reticulum vectors v1/resource/split/0', "
+                         "'.../resource/split/1', '.../resource/split/2' and so on, the 32-byte hashes one after another, "
+                         "cut to 1,572,864 bytes"),
+        "data_sha256": h(hashlib.sha256(whole).digest()),
         "segment_1_advertisement": h(adv1), "segment_2_advertisement": h(adv2),
+        "segments": segments,
+        "rebuilding": ("each segment's stream is the token, under the link key, of its random prefix then its share of "
+                       "the data (data_from to data_to), with its IV; the streams themselves are not kept, only their "
+                       "length and SHA-256"),
     }
 
     # 8.8 closing
@@ -1010,6 +1034,11 @@ def check(v):
     assert req_adv["q"].hex() == e["request_id"] and req_adv["f"] == 0x09, "10.9 request flag"
     assert resp_adv["q"].hex() == e["request_id"] and resp_adv["f"] == 0x11, "10.9 response flag"
     assert unpack(bytes.fromhex(e["packed_response"]))[0].hex() == e["request_id"]
+    for side, adv in (("request", req_adv), ("response", resp_adv)):
+        packed, stream = bytes.fromhex(e[f"packed_{side}"]), bytes.fromhex(e[f"{side}_stream"])
+        prefix, iv = bytes.fromhex(e[f"{side}_random_prefix"]), bytes.fromhex(e[f"{side}_iv"])
+        assert token_seal(key, prefix + packed, iv) == stream, "10.2 the stream, rebuilt from its prefix and IV"
+        check_stream(adv, packed, stream)
 
     e = v["resource_split"]
     a1, a2 = unpack(bytes.fromhex(e["segment_1_advertisement"])), unpack(bytes.fromhex(e["segment_2_advertisement"]))
@@ -1019,9 +1048,43 @@ def check(v):
     assert a1["n"] == math.ceil(a1["t"] / 464) and len(a1["m"]) == 74 * 4, "10.3 parts and the first hashmap segment"
     first_len = 1024 * 1024 - 1
     assert a1["t"] == 16 + (4 + first_len) // 16 * 16 + 16 + 32, "10.8 the first segment holds 1 MiB - 1 bytes"
+    # The data, made again from the words of data_made_as, not from fixed().
+    whole, i = b"", 0
+    while len(whole) < e["data_size"]:
+        whole += sha256(f"Reticulum-post js reticulum vectors v1/resource/split/{i}".encode("ascii"))
+        i += 1
+    whole = whole[:e["data_size"]]
+    assert sha256(whole).hex() == e["data_sha256"]
+    for seg, adv in zip(e["segments"], (a1, a2)):
+        data = whole[seg["data_from"]:seg["data_to"]]
+        stream = token_seal(key, bytes.fromhex(seg["random_prefix"]) + data, bytes.fromhex(seg["iv"]))
+        assert len(stream) == seg["stream_length"] and sha256(stream).hex() == seg["stream_sha256"], "10.8 a segment's stream"
+        assert adv["r"].hex() == seg["random_hash"] and adv["h"].hex() == seg["resource_hash"]
+        assert sha256(data + adv["h"]).hex() == seg["expected_proof"] and adv["n"] == seg["parts"]
+        check_stream(adv, data, stream)
 
     hd = header(bytes.fromhex(v["link_close"]["packet"]))
     assert hd["context"] == 0xFC and token_open(key, hd["data"]) == link_id, "8.8 close carries the link id"
+
+
+def token_seal(key, plaintext, iv):
+    """2.4 the other way round: PKCS#7, AES-256-CBC under the last 32 bytes of
+    the key with the IV given, then HMAC-SHA256 under the first 32."""
+    n = 16 - len(plaintext) % 16
+    enc = Cipher(algorithms.AES(key[32:]), modes.CBC(iv)).encryptor()
+    body = iv + enc.update(plaintext + bytes([n]) * n) + enc.finalize()
+    mac = hmac.HMAC(key[:32], hashes.SHA256())
+    mac.update(body)
+    return body + mac.finalize()
+
+
+def check_stream(adv, data, stream):
+    """10.2, 10.3: an advertisement's sizes, hash and map hashes against its data and stream."""
+    assert adv["t"] == len(stream) and adv["n"] == math.ceil(len(stream) / 464)
+    assert sha256(data + adv["r"]) == adv["h"], "10.2 resource hash"
+    parts = [stream[i:i + 464] for i in range(0, len(stream), 464)]
+    maps = b"".join(sha256(p + adv["r"])[:4] for p in parts[:74])
+    assert adv["m"] == maps, "10.3 the advertisement's map hashes"
 
 
 def check_resource(e, key, link_id):

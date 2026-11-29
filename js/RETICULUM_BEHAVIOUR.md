@@ -1143,8 +1143,10 @@ when the segment numbered `l` is complete.
 The browser receives split Resources. It sends at most 1,048,575 bytes as one
 Resource and never sends a split one.
 
-*Vector: `resource_split`* (the advertisements of the two segments of 1.5
-MiB).
+*Vector: `resource_split`* (1.5 MiB in two segments: how the data is made,
+its SHA-256, both advertisements, and for each segment its random prefix, IV,
+random hash, Resource hash, expected proof, and the length and SHA-256 of its
+stream, so that the stream can be made again under the link key).
 
 ### 10.9 Requests and responses as Resources
 
@@ -1170,7 +1172,8 @@ The receiver of an advertisement decides in this order:
    it takes: none (the advertisement is ignored), all, or each one as the
    owner judges it from its advertisement (taken or refused).
 
-*Vector: `request_and_response_as_resources`.*
+*Vector: `request_and_response_as_resources`* (both advertisements, with each
+Resource's random prefix, IV and whole stream).
 
 ### 10.10 Timings, retries, and what the web client takes
 
