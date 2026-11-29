@@ -2,8 +2,13 @@
 """
 Reference generator for the signed-registration test vectors.
 
-The normative protocol is archive/REGISTRATION.md at the root of this repository.
-This script is its executable reference: it derives every byte of
+The protocol is spec/POST.md. Of what these vectors pin, its §3 and §4 hold the
+built part: the challenge, the signed registration and its encrypted token. The
+canonical peer URLs, the gateway's wake-URL confirm and the PHP peer's signing
+identity pin parts of the design record archive/REGISTRATION.md that are not
+built yet. The section numbers in this script and in the vectors' "rule"
+fields are that record's.
+This script is the protocol's executable reference: it derives every byte of
 php/tests/vectors/registration_vectors.json from fixed labels (no randomness),
 using the RNS 1.5.2 Identity from the workspace .venv for keys, identity
 hashes, Ed25519 signatures and Identity.decrypt, so the vectors are pinned to

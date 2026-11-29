@@ -17,14 +17,16 @@ The Reticulum behaviour of the browser's own library is described apart, in
 [`../js/RETICULUM_BEHAVIOUR.md`](../js/RETICULUM_BEHAVIOUR.md). This file
 treats a packet as bytes the node carries.
 
-**Byte-exact vectors** for the challenge, the signed registration, the
-encrypted session token and the PHP peers' rules are in
+**Byte-exact vectors** for the challenge, the signed registration and the
+encrypted session token (§3, §4) are in
 [`../php/tests/vectors/registration_vectors.json`](../php/tests/vectors/registration_vectors.json),
 made by [`../tools/registration_vectors.py`](../tools/registration_vectors.py)
 with RNS 1.5.2 and checked independently by
 [`../tools/check_registration_vectors.php`](../tools/check_registration_vectors.php).
-They were made against the section numbers of the design record
-(`archive/REGISTRATION.md`), which their `rule` fields name.
+The same file also pins parts of the design record
+([`archive/REGISTRATION.md`](../archive/REGISTRATION.md)) that are not built
+(canonical peer URLs, the gateway's wake-URL confirm, a PHP peer's signing
+identity), and its `rule` fields cite that record's sections.
 
 Several of the rules below come from DESIGN_PRINCIPLES, the engineering rules
 of the workspace this repository is built in. Each one used here is stated in

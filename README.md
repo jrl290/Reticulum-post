@@ -1,111 +1,35 @@
-# Reticulum Post
+# Reticulum-post
 
-> **⚠️ Work in Progress** — This project is under active development. APIs, protocols, and the on-disk storage format may change.  
-> **🤖 AI-Assisted Development** — A significant portion of this codebase was generated and refined with AI coding assistance (GitHub Copilot / Claude). All generated code has been reviewed and tested by a human developer.
+Reticulum-post carries [Reticulum](https://reticulum.network/) packets over
+plain HTTP POST, so that web pages and Reticulum nodes reach each other through
+ordinary web hosting: no raw sockets, no WebSockets, no special server modules.
+A **PHP node** is a Reticulum transport node whose interfaces are its clients:
+browsers, gateways that join it to a Reticulum network, and other PHP nodes.
+Every client starts every exchange, and the node runs only while it answers a
+request.
 
-HTTP exchange bridge for the [Reticulum Network Stack](https://reticulum.network/). Provides three components that work together to connect browser clients and Python nodes over standard HTTP — no raw sockets, no WebSockets, no special server modules required.
+> **In active development.** The protocol and the storage format may change.
 
-## Architecture
+This repository holds the protocol and the three parts that speak it.
 
-```
-┌──────────────────┐     HTTP POST      ┌──────────────────────────┐
-│  Retichat Web    │ ◄────exchange──────►│  Reticulum-post (PHP)    │
-│  (Browser JS)    │                    │  ┌────────────────────┐  │
-│                  │                    │  │  HTTP Exchange API │  │
-│  Pull-poll       │                    │  │  POST /v1/register │  │
-│  client          │                    │  │  POST /v1/exchange │  │
-└──────────────────┘                    │  └────────┬───────────┘  │
-                                        │           │              │
-┌──────────────────┐     HTTP POST      │  ┌────────┴───────────┐  │
-│  Python RNS Node │ ◄────exchange──────►│  │  Python Bridge     │  │
-│  (rnsd)          │                    │  │  (PostInterface)   │  │
-│                  │                    │  └────────┬───────────┘  │
-│  Push-push       │                    └───────────┼──────────────┘
-│  peer            │                                │
-└──────────────────┘                        ┌───────┴───────┐
-                                            │  Reticulum    │
-                                            │  Backbone     │
-                                            └───────────────┘
-```
+| Folder | What it holds |
+|---|---|
+| [`spec/`](spec/) | [`POST.md`](spec/POST.md), the protocol as it runs. |
+| [`php/`](php/) | The PHP node. Entry point `php/src/index.php`; its tests are `php/tests/*.php`. |
+| [`python/`](python/) | The PostInterface for a stock Python rnsd, one file, with an example config. See [`python/README.md`](python/README.md). |
+| [`js/`](js/) | The browser's library, to be written from `spec/` and [`js/RETICULUM_BEHAVIOUR.md`](js/RETICULUM_BEHAVIOUR.md), whose vectors are in `js/vectors/`. See [`js/README.md`](js/README.md). |
+| [`tools/`](tools/) | The generator of the registration vectors (`php/tests/vectors/`), their independent checker, and a probe of a node's signed registration. |
+| [`docker/`](docker/) | A compose file for a Python rnsd bridge on a NAS. |
+| [`archive/`](archive/) | The design records the protocol was built from, and the roadmap of what is not built yet. |
 
-## Project Components
+The house gateway runs the Rust PostInterface, part of
+[Reticulum-rust](https://github.com/jrl290/Reticulum-rust)
+(`src/interfaces/post_interface.rs`). The web client is
+[Retichat-js](https://github.com/jrl290/Retichat-js).
 
-### Server: PHP (`php/`)
-The HTTP exchange router daemon. Accepts POST requests from both browser clients and Python nodes, routes Reticulum packets between registered interfaces, and maintains path state in SQLite. Designed for shared hosting — runs on any PHP 8.1+ host with `ext-sqlite3` and write access to a `var/` directory.
+## Quick start
 
-- **Entry point**: `php/src/index.php`
-- **API**: `POST /v1/interfaces/register`, `POST /v1/interfaces/exchange`
-- **Storage**: SQLite (`var/reticulum.db`) — interface registry, packet queues, path cache
-
-### Client: Browser JS
-The browser-side RNS protocol stack lives in [Retichat-js](https://github.com/jrl290/Retichat-js) (`lib/rns/`) — pure ES modules loaded via import maps, no npm, no build step. It implements identities, destinations, links, resources, announces, LXMF messaging, and the HTTP exchange transport client (`lib/rns/interfaces/post_interface.js`), and it is the only maintained copy.
-
-> A snapshot of that stack used to live in this repo under `js/`. It was removed
-> on 2026-08-17: it had drifted six weeks behind (no `resource.js`, no link
-> watchdog, pre-rework timeouts) while this README presented it as current —
-> which made it a trap for exactly the kind of silent regression this project
-> works hard to prevent. If you need the history, it is in git before this
-> commit.
-
-### Bridge: Python (`python/`)
-A `PostInterface` extension for Python RNS nodes. Drop into `~/.reticulum/interfaces/` to connect a standard Python `rnsd` to a Reticulum-post router over HTTP. The Python node registers as an interface and exchanges packets via the same HTTP API as browser clients.
-
-## Transport Mechanisms
-
-### Pull-Poll (One-Way Initiation)
-
-The pull-poll model is designed for **browser clients and firewalled nodes** that cannot accept inbound connections. The client initiates every exchange: it POSTs queued outbound packets and receives any queued inbound packets in the HTTP response.
-
-```
-Client                              PHP Router
-  │                                     │
-  │── POST /register ──────────────────►│  one-time setup
-  │◄─ { interface_id, session_token } ─│
-  │                                     │
-  │── POST /exchange { pkts: [...] } ──►│  upload outbound
-  │◄─ { pkts: [...] } ─────────────────│  receive inbound
-  │                                     │
-  │        ... poll interval ...        │
-  │                                     │
-  │── POST /exchange { pkts: [...] } ──►│
-  │◄─ { pkts: [...] } ─────────────────│
-```
-
-- Single HTTP request per exchange cycle
-- Client controls timing via poll interval
-- No persistent connections, no server push
-- Works through NAT, firewalls, proxies, CDNs
-- Poll interval is adaptive — speeds up to ~1s when messages are flowing, backs off to ~5s when idle
-
-### Push-Push (Two-Way Initiation)
-
-When two nodes have **both** registered interfaces with the router **and** exchanged announces establishing a mutual path, either node can push packets at any time. This is the native Reticulum transport model adapted to HTTP.
-
-```
-Node A                               PHP Router                              Node B
-  │                                     │                                      │
-  │── POST /exchange {pkts:[announce]}─►│                                      │
-  │                                     │── POST /exchange {pkts:[announce]}──►│
-  │                                     │◄─ {pkts:[]} ────────────────────────│
-  │◄─ {pkts:[]} ───────────────────────│                                      │
-  │                                     │                                      │
-  │         ╔════ Path Established ════╗│                                      │
-  │         ║   (bidirectional)     ║   │                                      │
-  │                                     │                                      │
-  │── POST /exchange {pkts:[LXMF]} ────►│  A pushes to B                       │
-  │                                     │◄─ {pkts:[LXMF]} ────────────────────│
-  │                                     │── POST /exchange {pkts:[LXMF]} ─────►│  B pushes to A
-  │◄─ {pkts:[LXMF]} ───────────────────│                                      │
-```
-
-- Both sides independently POST to the exchange endpoint on their own schedules
-- The router maintains per-interface queues and delivers packets on the next exchange
-- Enables real-time(-ish) bidirectional chat without WebSockets
-- Falls back gracefully to pull-poll if one side goes offline
-
-## Quick Start
-
-### 1. Deploy the PHP router
+### 1. Run a PHP node
 
 ```bash
 cp php/src/config.template.toml php/src/config.toml
@@ -113,33 +37,32 @@ cp php/src/config.template.toml php/src/config.toml
 # Point your web server to php/src/
 ```
 
-### 2. Connect a Python node
+### 2. Connect a Python rnsd
+
+Copy `python/RNS/Interfaces/PostInterface.py` into the `interfaces/` folder of
+the rnsd config folder, and add:
 
 ```ini
-# ~/.reticulum/config
 [[PostInterface]]
     type = PostInterface
     enabled = yes
     node_url = https://your-node.example.com/reticulum
 ```
 
-### 3. Connect from a browser
+`python/config` is a whole example config.
 
-```javascript
-import { Reticulum, PostInterface } from "./lib/rns/reticulum.js";
+### 3. Connect a browser
 
-const rns = new Reticulum();
-const iface = new PostInterface("My Client", "https://your-node.example.com/reticulum", myHash);
-rns.addInterface(iface);
-```
+A browser connects through the web client, which registers at the node and
+exchanges as [`spec/POST.md`](spec/POST.md) §14 says.
 
 ## Requirements
 
-| Component | Requirements |
-|-----------|-------------|
-| **php/** | PHP 8.1+, ext-sqlite3, write access to `var/` |
-| **js/** | Modern browser with ES module support |
-| **python/** | Python 3.9+, RNS (`pip install rns`) |
+| Part | Needs |
+|---|---|
+| `php/` | PHP 8.1 or later, with the `json` and `sodium` extensions; SQLite, MySQL 8.4 or MariaDB 11.4 |
+| `python/` | Python 3.9 or later, and RNS (`pip install rns`) |
+| `js/` | a browser with ES modules |
 
 ## Deploying
 
@@ -539,23 +462,43 @@ to recover space that was already free.
 > the real footprint by more than 7×. Keep it, but do not rely on it as the disk
 > cap.
 
-## HTTP Exchange Protocol
+## Related projects
 
-All three components speak the same HTTP exchange protocol:
+- [Retichat-js](https://github.com/jrl290/Retichat-js): the web client
+- [Retichat Android](https://github.com/jrl290/Retichat-android) and [Retichat iOS](https://github.com/jrl290/Retichat-ios)
+- [RFed](https://github.com/jrl290/RFed): the propagation extension the Retichat apps use
+- [Reticulum](https://github.com/markqvist/Reticulum): the Python reference implementation
 
-1. **Register** — `POST /v1/interfaces/register` → `{ interface_id, session_token }`
-2. **Exchange** — `POST /v1/interfaces/exchange` → upload queued packets, receive delivery packets
-3. Packets are base64-encoded raw Reticulum frames transported in JSON
+## Licenses
 
-## Related Projects
+- All of this repository is under the MIT License ([`LICENSE`](LICENSE)).
+  `spec/` carries its own copy ([`spec/LICENSE`](spec/LICENSE)).
+- The PHP node implements Reticulum's transport behaviour. It was written with
+  Mark Qvist's Python implementation as the reference, and its comments cite
+  the functions it matches by file and line, but it contains none of his code:
+  a request-driven node keeping its tables in a database is its own design.
+- The Python PostInterface contains none of his code either. It subclasses
+  RNS's interface class, importing RNS as a library. RNS keeps its own
+  license, the Reticulum License.
+- The browser's library in `js/` is written from descriptions in our own words
+  (`spec/` and `js/RETICULUM_BEHAVIOUR.md`), not from RNS's code. The script
+  that makes its vectors imports RNS to make them, and copies nothing of it.
+- The Reticulum nodes a PHP node connects to run Mark Qvist's Reticulum, which
+  is under the Reticulum License.
 
-- [Retichat Web](https://github.com/jrl290/Retichat-js) — Browser chat client using this exchange
-- [Reticulum](https://github.com/markqvist/Reticulum) — Python reference implementation
-- [Retichat Android](https://github.com/jrl290/Retichat-android) — Native Android client
-- [Retichat iOS](https://github.com/jrl290/Retichat-ios) — Native iOS client
+We follow the Reticulum License as written. Its conditions: the software may
+not be used in systems that can purposefully harm people, or to build AI,
+machine-learning or language-model training datasets. When Mark Qvist
+introduced the AI condition, he explained that it does not restrict which tools
+a developer uses
+([his reply of 17 April 2025](https://github.com/markqvist/Reticulum/discussions/790#discussioncomment-12871253)).
 
-## License
+The code was written with AI assistance.
 
-MIT, see [LICENSE](LICENSE).
+## History
 
-The PHP router implements Reticulum's transport behaviour. It was written with Mark Qvist's Python implementation as the reference, and its comments cite the functions it matches by file and line, but it contains none of his code: a request-driven node keeping its tables in a database is its own design. The Reticulum nodes it connects to run Mark Qvist's Reticulum, which is under the Reticulum License.
+- Until 2026-11-29 the protocol lived in the design records now in
+  `archive/` and in this README; it is now one file, `spec/POST.md`.
+- Until 2026-08-17 `js/` held a snapshot of the web client's library, which had
+  drifted behind it, and was removed. The `js/` of today holds the description
+  the new browser library is written from.

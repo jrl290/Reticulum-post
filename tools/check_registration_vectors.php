@@ -2,8 +2,11 @@
 /**
  * Independent check of php/tests/vectors/registration_vectors.json with the
  * primitives the relay uses: ext/sodium (Ed25519, X25519), hash_hmac,
- * hash_hkdf and ext/openssl (AES-256-CBC). archive/REGISTRATION.md is the normative
- * protocol; tools/registration_vectors.py generated the file from RNS 1.5.2.
+ * hash_hkdf and ext/openssl (AES-256-CBC). spec/POST.md is the protocol (§3,
+ * §4: the challenge, the signed registration and its token); the vectors also
+ * pin parts of the design record archive/REGISTRATION.md that are not built
+ * yet, whose section numbers this file cites. tools/registration_vectors.py
+ * generated the file from RNS 1.5.2.
  *
  *     php Reticulum-post/tools/check_registration_vectors.php
  *
