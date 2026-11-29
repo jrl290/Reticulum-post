@@ -134,7 +134,10 @@ final class Config
             'http' => [
                 'idle_exchange_interval_ms' => 1000,
                 'max_batch_packets' => 64,
-                'max_packet_bytes' => 512,
+                // The largest packet stock RNS puts on the wire: a packet of
+                // its MTU, 500 bytes, plus the 16-byte transport id a
+                // transport node inserts after packing it (spec/POST.md §2).
+                'max_packet_bytes' => 516,
                 'wake_timeout_ms' => 500,
             ],
             'maintenance' => [

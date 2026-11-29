@@ -16,7 +16,9 @@ mysql_pass = "YOUR_MYSQL_PASSWORD_HERE"
 [http]
 idle_exchange_interval_ms = 1000
 max_batch_packets = 64
-max_packet_bytes = 512
+# 516: a packet of Reticulum's MTU (500) with the 16-byte transport id a
+# transport node inserts on the way. Less refuses stock RNS's largest packets.
+max_packet_bytes = 516
 
 [maintenance]
 interface_stale_after_seconds = 15

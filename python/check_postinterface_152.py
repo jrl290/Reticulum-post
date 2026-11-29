@@ -11,7 +11,9 @@ It starts a Reticulum instance on a throwaway config with no interfaces,
 constructs a PostInterface against the live selectiv PHP node the same way
 application code does (test-harnesses/distro-pipeline/lxmf_distro_sender.py),
 and asserts that the interface registered itself through the canonical path
-and carries every attribute Transport 1.5.2 reads off an interface.
+and carries every attribute Transport 1.5.2 reads off an interface. It also
+hands the interface one packet longer than the node's max_packet_bytes, which
+must be dropped on its own, never queued, so it cannot cost an upload.
 
 Exits 0 on success, 1 on the first failed assertion.
 """
@@ -115,6 +117,10 @@ def main():
         check(isinstance(iface.get_hash(), bytes) and len(iface.get_hash()) == 32,
               "get_hash() returns a 32-byte hash")
 
+        queued, sent = len(iface._outgoing_queue), iface.txb
+        iface.process_outgoing(b"\x00" * (iface._max_packet_bytes + 1))
+        check(len(iface._outgoing_queue) == queued and iface.txb == sent,
+              f"a packet over the node's max_packet_bytes ({iface._max_packet_bytes}) is dropped, never queued")
         RNS.Transport.add_interface(iface)
         registered = [i for i in RNS.Transport.interfaces if i is iface]
         check(len(registered) == 1,

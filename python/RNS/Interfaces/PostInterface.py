@@ -55,6 +55,11 @@ class PostInterface(Interface):
     _peer_interface_id = None   # pre-generated for PHP node to call us
     _peer_session_token = None  # pre-generated for PHP node to call us
     _max_batch = 64
+    # The node's largest packet, from its registration answer. 516 until it
+    # says: a packet of Reticulum's MTU with the 16-byte transport id a
+    # transport node inserts on the way (spec/POST.md §2).
+    MAX_PACKET_BYTES = 516
+    _max_packet_bytes = MAX_PACKET_BYTES
     _idle_ms = 1000
     _poll_thread = None
     _wake_server = None
@@ -322,6 +327,7 @@ class PostInterface(Interface):
         self._interface_id = resp.get('interface_id')
         self._session_token = resp.get('session_token')
         self._max_batch = int(resp.get('max_batch_packets', 64))
+        self._max_packet_bytes = int(resp.get('max_packet_bytes', self.MAX_PACKET_BYTES))
         self._idle_ms = int(resp.get('idle_exchange_interval_ms', 1000))
         if not self._interface_id or not self._session_token:
             raise RuntimeError("Registration did not return credentials")
@@ -425,6 +431,14 @@ class PostInterface(Interface):
         poll loop to exchange at once, in either mode.
         """
         if self.online:
+            # A packet longer than the node takes would make it refuse the
+            # whole upload, and every other packet in it with this one. It is
+            # dropped here on its own, and said, as the Rust PostInterface
+            # does; the rest goes.
+            if len(data) > self._max_packet_bytes:
+                RNS.log(f"PostInterface[{self.name}]: Dropped an outgoing packet of {len(data)} bytes, "
+                        f"more than the node's max_packet_bytes of {self._max_packet_bytes}", RNS.LOG_WARNING)
+                return
             with self._queue_lock:
                 self._outgoing_queue.append(data)
             self.txb += len(data)
