@@ -421,7 +421,9 @@ The interface hands the stack whole packets. The stack:
 
 A packet for something the browser does not have is dropped, silently. The
 transport id of a packet that has one is not checked: the destination alone
-decides where it goes.
+decides where it goes. (A stock endpoint drops a packet, other than an
+announce, whose transport id is another node's identity hash. The browser has
+no transport identity of its own, so it does not make that check.)
 
 Stock RNS also drops a packet whose hash it has seen recently. The browser
 keeps no such list. Its PHP node drops a packet it has already carried, before
@@ -496,6 +498,8 @@ requests itself; its node does (`spec/`), so the browser never sends context
 
 An announce is accepted only when all of these hold:
 
+0. its destination type is single (0). An announce that says any other type
+   is dropped, as stock RNS drops one;
 1. its data is at least 148 bytes, or 180 when the context flag is set;
 2. the signature checks out over the signed fields (§6.1) with the announced
    public key;
@@ -911,7 +915,9 @@ The receiver of a request looks up a handler by the path hash. If it has
 none, or the handler does not allow the requester, nothing is sent back, and
 the requester's wait runs out. A destination can limit the size of requests
 it takes; a request packet over the limit is ignored, and a request Resource
-over it is refused at its advertisement (§10.9).
+over it is refused at its advertisement (§10.9). A request's size is the length
+of the packed request: the plaintext of a request packet, or the `d` of a
+request Resource, which is the same length.
 
 *Vector: `request_response`.*
 
@@ -926,7 +932,12 @@ carries the request id (§10.9).
 
 A response is matched to the waiting request by its request id. A response
 for no waiting request is ignored. A requester can limit the size of the
-response it takes; one over the limit is refused, and the request fails.
+response it takes; one over the limit is refused, and the request fails. A
+response's size is the length of the packed response: the plaintext of a
+response packet, or the `d` of a response Resource. (For a response sent as a
+packet, stock RNS measures the msgpack length of the response's data alone,
+less 2 bytes, a few bytes less than the packed response. The web client sets no
+limit on responses.)
 
 *Vectors: `request_response`, `request_and_response_as_resources`.*
 
