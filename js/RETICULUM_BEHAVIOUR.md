@@ -149,6 +149,41 @@ Every random value comes from the browser's cryptographic generator
 (Stock RNS makes some of these by hashing random bytes and cutting the hash
 short. Uniformly random bytes of the same length are equivalent.)
 
+### 2.7 The 5-second rule
+
+**Our rule** (DESIGN_PRINCIPLES §1, the 5-second rule, with its part on LoRa
+connections). On a fast connection, a network action that succeeds only after
+more than 5 seconds shows a fault somewhere, and is said: it is logged as a §1
+violation. Over LoRa, airtime alone can pass 5 seconds, so on a slow
+connection no 5-second limit applies. Nothing in either case changes what
+happens: each action is still decided by its own events (a proof, an
+announce, a response, a close, a failure), never by a clock.
+
+**What is watched.** The browser keeps these watches. Each starts when its
+action starts and logs once, at the moment 5 seconds have passed without what
+it waits for, so that an answer that comes late and one that never comes are
+both said; exactly 5 seconds is within the rule. None of them decides
+anything.
+
+| Watch | From | Until |
+|---|---|---|
+| a link coming up | sending the link request | its valid proof (§8.2) |
+| a path request answered | sending the path request | an announce for that destination (§6.4) |
+| a packet proved | sending a packet whose proof is awaited | its valid proof (§7.4, §8.5) |
+| a request's response beginning | the request's delivery | the response beginning (§9.3) |
+| a transfer moving | the advertisement, then each sign of progress | the next sign of progress (§10.10) |
+
+Nothing else is watched: an identify and a link close have no answer, and a
+keepalive's answer may rightly be held back (§8.7).
+
+**Fast or slow.** The browser tells the two apart as the apps do: by the round
+trip of its link to its RFed node, taken when that link comes up. A round trip
+of 1 second or less is a fast connection; more than 1 second is a slow one; and
+until such a link has come up, the connection counts as slow. The library does
+not know which link is the one to the RFed node, so its application tells it,
+each time that link comes up, with the round trip the link measured. While the
+connection is slow, the watches log nothing.
+
 ## 3. Identities
 
 ### 3.1 Keys and the identity hash
@@ -978,10 +1013,11 @@ when the request is sent (nothing is sent); the response is refused for its
 size; the response transfer fails; a request sent as a Resource is not
 delivered.
 
-**Our rule** (the response watch). DESIGN_PRINCIPLES §1: once the other end
-holds a request (from its delivery, above), its response must begin within 5
-seconds. A response that begins later is logged as a §1 violation, once per
-request; exactly 5 seconds is within the rule. The watch decides nothing: the
+**Our rule** (the response watch, one of §2.7's watches). DESIGN_PRINCIPLES
+§1: on a fast connection, once the other end holds a request (from its
+delivery, above), its response must begin within 5 seconds. A response that
+has not begun 5 seconds after the delivery is logged as a §1 violation, once
+per request; exactly 5 seconds is within the rule. The watch decides nothing: the
 request still waits, and its wait and its response decide how it ends. A
 caller that watches a request itself can turn the link's watch off for it, so
 there is one watch per request. Pinned by Retichat-js
@@ -1266,11 +1302,12 @@ the browser's simpler wait is ours.) Each part or hashmap update received
 gives the receiver its 16 retries back; each request received gives the
 sender its count back.
 
-**Our rule** (a transfer must keep moving). DESIGN_PRINCIPLES §1, bulk
-transfers (decided 2026-09-30): a Resource's whole duration is not held to 5
-seconds, but from its advertisement on it must show progress at least every
-5 seconds: a part received, a request answered, a hashmap update, the proof.
-A silence longer than 5 seconds is logged as a §1 violation, once per silence;
+**Our rule** (a transfer must keep moving, one of §2.7's watches).
+DESIGN_PRINCIPLES §1, bulk transfers (decided 2026-09-30): a Resource's whole
+duration is not held to 5 seconds, but on a fast connection, from its
+advertisement on, it must show progress at least every 5 seconds: a part
+received, a request answered, a hashmap update, the proof. A silence longer
+than 5 seconds is logged as a §1 violation, once per silence;
 exactly 5 seconds is within the rule. A re-advertisement is not progress. The
 watch never fails a transfer: the Resource's own events (complete, failed,
 cancelled, link closed) decide. Every Resource is watched, sent or received,
