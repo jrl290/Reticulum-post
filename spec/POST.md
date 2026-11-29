@@ -802,20 +802,30 @@ a row it waits the idle interval before the next. Each exchange takes at most
 batch it has received since the last one. Its `batch_id` is `web-`, the time
 in milliseconds, `-`, and a count, and is sent only with packets.
 
-**Oversized packets.** A packet longer than `max_packet_bytes` is refused when
-it is queued, and reported lost: the node would refuse the whole upload with
-it.
+**Packets refused at once.** The interface refuses a packet it is handed when
+it cannot take it: one longer than `max_packet_bytes` (the node would refuse
+the whole upload with it), and any handed over while the interface is down or
+stopped. The send fails at once, saying why, and nothing of the packet goes
+out, so the caller knows at once that it never left. (DESIGN_PRINCIPLES §3: an
+upload that never left the device is not a failed upload; it goes when an
+interface is up again.)
 
-**Lost packets.** Packets that will never leave are reported to the browser's
-Reticulum stack as lost, by their full packet hash, so that link requests and
-requests fail at once rather than at their timeouts
+**Lost packets.** A packet the interface has taken but that will never leave is
+reported to the browser's Reticulum stack as lost, by its full packet hash, so
+that link requests and requests fail at once rather than at their timeouts
 ([`RETICULUM_BEHAVIOUR.md`](../js/RETICULUM_BEHAVIOUR.md) §5.7, §8.9, §9.3).
-They are: the packets of an exchange that failed, with any still queued; those
-sent while the interface is down or stopped; and those left queued when it is
-disconnected. An exchange the browser itself gave up on (a check abandoned it)
-is reported too, marked **abandoned**: the node may have taken it, so it
-proves nothing, and the stack fails nothing on it. A failed exchange is never
-made again because it failed.
+They are: the packets of an exchange that failed, which may have reached the
+node; and those still queued when an exchange failed or the interface was
+disconnected or stopped, which never went into any request. A report says
+which of its packets never went into a request, so that a sender can say
+nothing was sent. The batch of an exchange the browser itself gave up on (a
+check abandoned it) is reported too, marked **abandoned**: the node may have
+taken it, so it proves nothing, and the stack fails nothing on it. A failed
+exchange is never made again because it failed.
+
+(The code this replaces reported a refused packet as lost, marked as never
+sent, instead of failing the send. Either tells the caller the same thing;
+failing the send tells it sooner.)
 
 **The backoff.** A network failure, a 5xx, or a 2xx whose body is not JSON (a
 captive portal's page, a PHP error page) is no protocol answer. The next

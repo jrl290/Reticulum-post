@@ -479,8 +479,10 @@ path table, and its node does not need one.)
 The interface carries packets to the node in the order the stack gives them
 (`spec/`).
 
-The interface can report later that packets it had accepted will never leave,
-because the exchange that was to carry them failed. It names each such packet
+The interface can refuse a packet when it is handed over (`spec/POST.md`
+§14): the send then fails at once and nothing goes out, as a send on a closed
+link does (§8.4). It can also report later that packets it had accepted will
+never leave, because the exchange that was to carry them failed. It names each such packet
 by its full hash (`spec/` calls this "lost"). What the stack does with the
 report is in §8.9 (link requests) and §9.3 (requests).
 
