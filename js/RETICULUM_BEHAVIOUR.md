@@ -673,7 +673,7 @@ The responder's answer:
 The signature is by the destination's identity. Its message is the link id,
 then the responder's X25519 public key for the link, then the destination
 identity's Ed25519 public key, then the signalling bytes when they are sent
-(112 or 115 bytes).
+(80 bytes, or 83 with the signalling bytes).
 
 A stock RNS responder always sends the signalling bytes, with the MTU it
 settled on (500 for a request without them), so its proofs have 99 bytes of
