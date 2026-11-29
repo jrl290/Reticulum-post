@@ -424,8 +424,11 @@ transport id of a packet that has one is not checked: the destination alone
 decides where it goes.
 
 Stock RNS also drops a packet whose hash it has seen recently. The browser
-keeps no such list: its PHP node drops repeats before delivering (`spec/`),
-and LXMF drops a message it has already had.
+keeps no such list. Its PHP node drops a packet it has already carried, before
+delivering it (`spec/POST.md` §5.3); but it delivers an unacknowledged
+delivery batch again (§5.4), so after an exchange whose answer was lost on its
+way back, the same packets reach the browser a second time. LXMF drops a
+message it has already had.
 
 ### 5.7 Sending
 
