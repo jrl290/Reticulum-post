@@ -12,8 +12,8 @@ import assert from 'node:assert/strict';
 import { Identity, KnownDestination, VirtualClock, msgpack, openRatchetStore, sealRatchetStore } from '../reticulum/index.js';
 import { concat, toHex } from '../reticulum/bytes.js';
 import { Context, decodePacket, packetHash } from '../reticulum/packet.js';
-import { OutgoingResource, ResourceFlag, encodeAdvertisement } from '../reticulum/resource.js';
-import { ProgressWatch, LateWatch } from '../reticulum/watch.js';
+import { OutgoingResource, ReceiveWindow, ResourceFlag, encodeAdvertisement } from '../reticulum/resource.js';
+import { ActionWatch, ProgressWatch } from '../reticulum/watch.js';
 import { MemoryStore, ScriptedRandom, VECTORS as V, advance, join2, makeEndpoint, settle, unhex } from './helpers.js';
 
 const T0 = 1790005000;
@@ -202,7 +202,7 @@ test('a link request reported lost fails at once; an abandoned exchange fails no
   }
 });
 
-test('the responder forgets a link whose round-trip packet never comes: 6 s per hop and 360 s (§8.9)', async () => {
+test('the responder closes a link whose round-trip packet never comes, 6 s per hop and 360 s on, sending the close (§8.8, §8.9)', async () => {
   const p = await pair({ latency: 0 });
   cut(p.bob);
   p.alice.endpoint.openLink(p.dest.hash);
@@ -212,6 +212,36 @@ test('the responder forgets a link whose round-trip packet never comes: 6 s per 
   assert.equal(p.bob.endpoint._links.size, 1);
   await advance(p.clock, 0.2, ...p.all);
   assert.equal(p.bob.endpoint._links.size, 0);
+  assert.equal(contexts(p.bob).at(-1), Context.CLOSE, 'a responder in its handshake has the key, and sends the close');
+});
+
+test('in its handshake the responder takes only the round trip and a close; its own close is sent (§8.3, §8.8)', async () => {
+  for (const whoCloses of ['initiator', 'responder']) {
+    const p = await pair({ latency: 0 });
+    // Alice's round-trip packet never reaches Bob, so Bob stays in its handshake.
+    p.alice.iface.drop = (raw) => decodePacket(raw).context === Context.ROUND_TRIP;
+    const link = p.alice.endpoint.openLink(p.dest.hash);
+    await settle(...p.all);
+    assert.equal(link.state, 'active');
+    const bobLink = [...p.bob.endpoint._links.values()][0];
+    assert.equal(bobLink.state, 'handshake');
+    const before = p.bob.iface.sent.length;
+    await link.send(Uint8Array.of(1, 2, 3));
+    await p.alice.endpoint.run(() => link._ping(p.clock.now()));
+    await settle(...p.all);
+    assert.equal(p.bob.iface.sent.length, before, 'a data packet and a ping are dropped, unanswered');
+    assert.equal(bobLink.state, 'handshake');
+    if (whoCloses === 'initiator') {
+      await link.close();
+      await settle(...p.all);
+      assert.equal(bobLink.state, 'closed', 'a close is taken in the handshake');
+    } else {
+      await bobLink.close();
+      await settle(...p.all);
+      assert.equal(contexts(p.bob).at(-1), Context.CLOSE);
+      assert.equal(link.state, 'closed', 'the initiator took the close of a link in its handshake');
+    }
+  }
 });
 
 test("the responder answers a ping on the initiator's keepalive interval (Our rule §8.7)", async () => {
@@ -279,14 +309,23 @@ test('any packet makes a stale link active again; a proof alone does not (§8.7)
   assert.equal(p.aliceLink.state, 'active');
 });
 
-test('a link that comes up later than 5 s is logged once as a §1 violation (DESIGN_PRINCIPLES §1)', async () => {
-  for (const [latency, logged] of [[2.5, 0], [3, 1]]) {
+test('a link not up 5 s after its request is logged once, on a fast connection only (§2.7)', async () => {
+  for (const [latency, fast, logged] of [[2.5, true, 0], [3, true, 1], [3, false, 0]]) {
     const p = await pair({ latency });
+    if (fast) p.alice.endpoint.setConnectionRoundTrip(0.4);
     const link = p.alice.endpoint.openLink(p.dest.hash);
     await advance(p.clock, 20, ...p.all);
     assert.equal(link.state, 'active');
-    assert.equal(ruleLines(p.alice).length, logged, `a round trip of ${2 * latency} s`);
+    assert.equal(ruleLines(p.alice).length, logged, `a round trip of ${2 * latency} s, ${fast ? 'fast' : 'slow'}`);
   }
+  // Said at the mark even when the link never comes up.
+  const p = await pair({ latency: 0 });
+  cut(p.alice);
+  p.alice.endpoint.setConnectionRoundTrip(1);
+  p.alice.endpoint.openLink(p.dest.hash);
+  await advance(p.clock, 5.5, ...p.all);
+  assert.equal(ruleLines(p.alice).length, 1);
+  assert.match(ruleLines(p.alice)[0].message, /a link coming up/);
 });
 
 // ---- §9 requests -------------------------------------------------------------------
@@ -316,9 +355,10 @@ test('a request reported lost fails at once, unless asked not to; abandoned fail
   }
 });
 
-test('the response watch logs a response that begins later than 5 s, once; exactly 5 s is within (Our rule §9.3)', async () => {
-  for (const [delay, watch, logged] of [[6, true, 1], [4.75, true, 0], [6, false, 0]]) {
+test('the response watch logs a response not begun 5 s after delivery, once; exactly 5 s is within; slow logs nothing (Our rule §9.3, §2.7)', async () => {
+  for (const [delay, watch, logged, fast = true] of [[6, true, 1], [4.75, true, 0], [6, false, 0], [6, true, 0, false]]) {
     const p = await linked();
+    if (fast) p.alice.endpoint.setConnectionRoundTrip(p.aliceLink.rtt);
     await p.dest.handle('/slow', () => new Promise((resolve) => p.clock.after(delay, () => resolve('late'))));
     const request = p.aliceLink.request('/slow', null, { watch });
     await advance(p.clock, 20, ...p.all);
@@ -395,6 +435,7 @@ test('the sender advertises again up to 4 times, then cancels (§10.10)', async 
 
 test('the receiver asks again 16 times, then gives up with a refusal; the silence is logged (§10.10)', async () => {
   const p = await linked({ bobOptions: { acceptLinks: true, resources: 'all' } });
+  p.bob.endpoint.setConnectionRoundTrip(0.25);
   let transfer = null;
   p.bobLink.on('resource', (t) => {
     transfer = t;
@@ -423,7 +464,7 @@ test('the receiver asks again 16 times, then gives up with a refusal; the silenc
 test('the progress watch: more than 5 s of silence is logged once per silence; exactly 5 s is within (§10.10)', async () => {
   const clock = new VirtualClock(T0);
   const lines = [];
-  const endpoint = { clock, log: (level, message) => lines.push({ level, message }) };
+  const endpoint = { clock, fastConnection: true, log: (level, message) => lines.push({ level, message }) };
   const watch = new ProgressWatch(endpoint, 'a test transfer');
   clock.set(T0 + 5);
   watch.progress(); // exactly 5 s: within the rule
@@ -442,10 +483,22 @@ test('the progress watch: more than 5 s of silence is logged once per silence; e
   }
   assert.equal(lines.length, 2);
   watch.stop();
-  const late = new LateWatch(endpoint, 'a test operation');
+  // An action watch: said once at the 5-second mark; exactly 5 s is within.
+  const onTime = new ActionWatch(endpoint, 'an action on time');
   clock.set(clock.now() + 5);
-  late.succeeded();
+  clock.fireDue();
+  onTime.succeeded();
   assert.equal(lines.length, 2, 'exactly 5 s is within the rule');
+  const never = new ActionWatch(endpoint, 'an action that never ends');
+  clock.set(clock.now() + 5.01);
+  clock.fireDue();
+  assert.equal(lines.length, 3, 'said at the mark, though nothing ever comes');
+  never.succeeded();
+  endpoint.fastConnection = false;
+  new ActionWatch(endpoint, 'an action on a slow connection');
+  clock.set(clock.now() + 10);
+  clock.fireDue();
+  assert.equal(lines.length, 3, 'a slow connection has no 5-second limit');
 });
 
 test('a split Resource is put together in order and taken as one (§10.8)', async () => {
@@ -520,4 +573,67 @@ test('closing a link fails its requests and Resources (§8.8)', async () => {
   await assert.rejects(resource.done, { code: 'closed' });
   void msgpack;
   void packetHash;
+});
+
+test('an advertisement that opens but is not valid closes the link (§10.3)', async () => {
+  const valid = {
+    t: 64, d: 10, n: 1, h: new Uint8Array(32).fill(9), r: new Uint8Array(4), o: new Uint8Array(32).fill(9),
+    i: 1, l: 1, q: null, f: ResourceFlag.ENCRYPTED, m: new Uint8Array(4),
+  };
+  const missingQ = { ...valid };
+  delete missingQ.q;
+  for (const [what, ad] of [['a key missing', missingQ], ['a transfer of more than 3 × 1,048,575', { ...valid, t: 3 * 1048575 + 1 }], ['not a map', [1, 2]]]) {
+    const p = await linked({ bobOptions: { acceptLinks: true, resources: 'all' } });
+    await p.alice.endpoint.run(() => p.aliceLink._sendEncrypted(Context.RESOURCE_ADVERTISEMENT, msgpack.encode(ad)));
+    await advance(p.clock, 1, ...p.all);
+    assert.equal(p.bobLink.state, 'closed', what);
+    assert.equal(p.aliceLink.state, 'closed', `${what}: the close was sent`);
+  }
+});
+
+test('which parts a request names: a window that ends on the last known map hash (§10.4)', async () => {
+  const p = await linked({ latency: 0, bobOptions: { acceptLinks: true, resources: 'all' } });
+  p.bobLink._resourceWindow = 7; // carried over: 7, 8, 9, then 10 parts a round reach part 74 exactly
+  const seen = [];
+  p.bob.iface.drop = null;
+  const resource = p.aliceLink.sendResource(new Uint8Array(36900).map((_, i) => i % 253));
+  await settle(...p.all);
+  await resource.done;
+  for (const { raw } of p.bob.iface.sent) {
+    const packet = decodePacket(raw);
+    if (packet.context !== Context.RESOURCE_PART_REQUEST) continue;
+    const plaintext = await p.aliceLink._key.open(packet.data);
+    const more = plaintext[0] === 0xff;
+    seen.push([more ? 'ff' : '00', (plaintext.length - (more ? 37 : 33)) / 4]);
+  }
+  assert.deepEqual(seen, [['00', 7], ['00', 8], ['00', 9], ['00', 10], ['00', 10], ['00', 10], ['00', 10], ['00', 10], ['ff', 0], ['00', 6]]);
+});
+
+test('the receive window: fast and very slow measures, growing and shrinking, a window carried over the ceiling (§10.4)', () => {
+  const fast = new ReceiveWindow();
+  for (let i = 0; i < 3; i++) fast.measure(7000);
+  assert.equal(fast.ceiling, 10);
+  fast.measure(6250.5);
+  assert.equal(fast.ceiling, 75, 'the fourth fast measure; one round can add two');
+  const slow = new ReceiveWindow();
+  slow.measureRound(100);
+  slow.measureRound(249);
+  assert.equal(slow.ceiling, 4);
+  const notSlow = new ReceiveWindow();
+  notSlow.measure(7000);
+  notSlow.measureRound(100);
+  notSlow.measureRound(100);
+  assert.equal(notSlow.ceiling, 10, 'very slow counts only before any fast round');
+  const w = new ReceiveWindow();
+  w.grow();
+  assert.deepEqual([w.window, w.floor], [5, 2]);
+  w.grow();
+  assert.deepEqual([w.window, w.floor], [6, 3]);
+  w.shrink();
+  assert.deepEqual([w.window, w.ceiling], [5, 8], 'the ceiling drops one, and one more while it is more than 3 above the window');
+  const carried = new ReceiveWindow(30);
+  carried.grow();
+  assert.equal(carried.window, 30, 'a window carried over above the ceiling does not grow');
+  carried.shrink();
+  assert.deepEqual([carried.window, carried.ceiling], [29, 9]);
 });

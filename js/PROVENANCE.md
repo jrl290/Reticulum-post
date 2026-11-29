@@ -61,6 +61,13 @@ the end-to-end run:
   was compared with ours byte for byte (they are the same file); it was not
   read otherwise.
 
+After `one-repo` at `db8b4eb` was merged (the answers to the questions in
+`QUESTIONS.md`): the changes to `js/RETICULUM_BEHAVIOUR.md` from `58e1fa2` to
+`db8b4eb` (read as a diff of that file alone), and the new fields of
+`js/vectors/reticulum_vectors.json`. `make_reticulum_vectors.py` changed in
+the same merge; its changes were not read, and it was run with `--check`
+again (the vectors match, and the rules hold).
+
 From Retichat-js `main` at `f550fcee9ade30c31cce7a238c322749115e2323`, again:
 `lib/rns/interfaces/post_interface.js` in full (our own code, which
 `post/post_interface.js` moves onto this library's types).

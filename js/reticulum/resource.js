@@ -53,6 +53,56 @@ const FAST_ROUNDS_FOR_CEILING = 4;
 const VERY_SLOW_ROUNDS_FOR_CEILING = 2;
 
 const RECEIVER_RETRIES = 16;
+
+/**
+ * The receiver's window (§10.4): how many parts in a row a request looks at,
+ * kept between a floor and a ceiling. Only the window carries over from the
+ * previous Resource on the link; the floor, the ceiling and the counts of
+ * fast and very slow rounds start afresh for every Resource.
+ */
+export class ReceiveWindow {
+  constructor(start = WINDOW_START) {
+    this.window = start;
+    this.floor = WINDOW_FLOOR;
+    this.ceiling = WINDOW_CEILING;
+    this.fastRounds = 0;
+    this.verySlowRounds = 0;
+  }
+
+  /** One measure of a round's rate, in bytes a second: above 6,250 adds a fast round. */
+  measure(rate) {
+    if (rate > RATE_FAST) {
+      this.fastRounds++;
+      if (this.fastRounds === FAST_ROUNDS_FOR_CEILING) this.ceiling = WINDOW_CEILING_FAST;
+    }
+  }
+
+  /** The second measure, when every part named has come: below 250 with no fast round adds a very slow round. */
+  measureRound(rate) {
+    this.measure(rate);
+    if (rate < RATE_VERY_SLOW && this.fastRounds === 0) {
+      this.verySlowRounds++;
+      if (this.verySlowRounds === VERY_SLOW_ROUNDS_FOR_CEILING) this.ceiling = WINDOW_CEILING_VERY_SLOW;
+    }
+  }
+
+  /** Every part asked for has come. */
+  grow() {
+    if (this.window < this.ceiling) this.window++;
+    if (this.window - this.floor > WINDOW_GAP) this.floor++;
+  }
+
+  /** Parts did not come in time. */
+  shrink() {
+    if (this.window > this.floor) {
+      this.window--;
+      if (this.ceiling > this.floor) {
+        this.ceiling--;
+        if (this.ceiling - this.window > WINDOW_GAP) this.ceiling--;
+      }
+    }
+  }
+}
 const ADVERTISEMENT_RETRIES = 4;
 const PROOF_WAITS = 3;
 
@@ -80,7 +130,12 @@ export function encodeAdvertisement(ad) {
 const isWhole = (v) => Number.isSafeInteger(v) && v >= 0;
 const isBytes = (v, n) => v instanceof Uint8Array && (n === undefined || v.length === n);
 
-/** Reads an advertisement's plaintext; gives null when it cannot be read. */
+const ADVERTISEMENT_KEYS = ['t', 'd', 'n', 'h', 'r', 'o', 'i', 'l', 'q', 'f', 'm'];
+
+/**
+ * Reads an advertisement's plaintext (§10.3). Gives null when it is not a
+ * msgpack map holding all eleven keys, each of its kind (`q` may be nil).
+ */
 export function decodeAdvertisement(plaintext) {
   let map;
   try {
@@ -88,7 +143,7 @@ export function decodeAdvertisement(plaintext) {
   } catch {
     return null;
   }
-  if (!(map instanceof Map)) return null;
+  if (!(map instanceof Map) || !ADVERTISEMENT_KEYS.every((k) => map.has(k))) return null;
   const ad = {
     transferSize: map.get('t'),
     dataSize: map.get('d'),
@@ -102,12 +157,9 @@ export function decodeAdvertisement(plaintext) {
     flags: map.get('f'),
     hashmap: map.get('m'),
   };
-  if (!isWhole(ad.transferSize) || !isWhole(ad.dataSize) || !isWhole(ad.flags)) return null;
-  if (!isBytes(ad.hash, 32) || !isBytes(ad.randomHash, MAP_HASH_LENGTH) || !isBytes(ad.hashmap)) return null;
+  for (const v of [ad.transferSize, ad.dataSize, ad.partCount, ad.segment, ad.segments, ad.flags]) if (!isWhole(v)) return null;
+  if (!isBytes(ad.hash, 32) || !isBytes(ad.randomHash, MAP_HASH_LENGTH) || !isBytes(ad.originalHash, 32) || !isBytes(ad.hashmap)) return null;
   if (ad.hashmap.length % MAP_HASH_LENGTH !== 0) return null;
-  if (!isBytes(ad.originalHash, 32)) ad.originalHash = ad.hash;
-  if (!isWhole(ad.segment) || ad.segment < 1) ad.segment = 1;
-  if (!isWhole(ad.segments) || ad.segments < 1) ad.segments = 1;
   if (ad.requestId !== null && !isBytes(ad.requestId)) return null;
   return ad;
 }
@@ -476,11 +528,7 @@ export class IncomingResource {
     this.parts = new Array(this.partCount).fill(null);
     this.receivedCount = 0;
     this.firstMissing = 0;
-    this.window = link._resourceWindow ?? WINDOW_START;
-    this.floor = WINDOW_FLOOR;
-    this.ceiling = WINDOW_CEILING;
-    this.fastRounds = 0;
-    this.verySlowRounds = 0;
+    this.windows = new ReceiveWindow(link._resourceWindow ?? WINDOW_START);
     this.retriesLeft = RECEIVER_RETRIES;
     this.waitingForHashmap = false;
     this.round = null;
@@ -497,23 +545,33 @@ export class IncomingResource {
     while (this.knownCount < this.partCount && this.hashmap[this.knownCount]) this.knownCount++;
   }
 
-  // §10.4: asks for the first missing parts it knows the map hashes of, up to
-  // the window; with ff when it has reached the end of the hashes it knows.
+  /** The window's size now. */
+  get window() {
+    return this.windows.window;
+  }
+
+  // §10.4, which parts a request names: as many parts in a row as the window,
+  // from the first part it lacks; each it lacks and knows the map hash of.
+  // At the first whose map hash it does not know, it stops and says ff, with
+  // the map hash of the last part it does know.
   async _requestParts() {
     if (this.state !== 'transferring') return;
     const wanted = [];
-    let i = this.firstMissing;
-    while (wanted.length < this.window && i < this.knownCount) {
-      if (!this.parts[i]) wanted.push(i);
-      i++;
+    let more = false;
+    const end = Math.min(this.firstMissing + this.windows.window, this.partCount);
+    for (let p = this.firstMissing; p < end; p++) {
+      if (!this.hashmap[p]) {
+        more = true;
+        break;
+      }
+      if (!this.parts[p]) wanted.push(p);
     }
-    const reachedEnd = i >= this.knownCount && this.knownCount < this.partCount;
-    const head = reachedEnd ? concat(Uint8Array.of(0xff), this.hashmap[this.knownCount - 1]) : Uint8Array.of(0x00);
+    const head = more ? concat(Uint8Array.of(0xff), this.hashmap[this.knownCount - 1]) : Uint8Array.of(0x00);
     const plaintext = concat(head, this.hash, ...wanted.map((p) => this.hashmap[p]));
-    if (reachedEnd) this.waitingForHashmap = true;
+    this.waitingForHashmap = more;
     const raw = await this.link._sendEncrypted(Context.RESOURCE_PART_REQUEST, plaintext, null, { quiet: true });
     const now = this.link.endpoint.clock.now();
-    this.round = { asked: new Set(wanted), startedAt: now, requestBytes: raw ? raw.length : 0, firstPartAt: null, partBytes: 0, fast: false };
+    this.round = { asked: new Set(wanted), startedAt: now, requestBytes: raw ? raw.length : 0, firstPartAt: null, dataBytes: 0 };
     const rtt = this.link.rtt ?? 0;
     // Our rule (§10.10): the larger of 4 s and 6 round trips, plus 0.5 s for each retry already used.
     const wait = Math.max(4, 6 * rtt) + 0.5 * (RECEIVER_RETRIES - this.retriesLeft);
@@ -529,21 +587,8 @@ export class IncomingResource {
     if (this.state !== 'transferring') return;
     if (this.retriesLeft <= 0) return this._giveUp('timeout', 'the parts asked for did not come');
     this.retriesLeft--;
-    if (this.window > this.floor) {
-      this.window--;
-      if (this.ceiling > this.floor) {
-        this.ceiling--;
-        if (this.ceiling - this.window > WINDOW_GAP) this.ceiling--;
-      }
-    }
-    await this._requestParts();
-  }
-
-  _measure(rate) {
-    if (!(rate > RATE_FAST) || this.round.fast) return;
-    this.round.fast = true;
-    this.fastRounds++;
-    if (this.fastRounds >= FAST_ROUNDS_FOR_CEILING) this.ceiling = WINDOW_CEILING_FAST;
+    this.windows.shrink();
+    await this._requestParts(); // says ff again if the map hashes are still not known
   }
 
   // §10.5: a part, found by its map hash among the parts asked for.
@@ -565,11 +610,13 @@ export class IncomingResource {
     while (this.firstMissing < this.partCount && this.parts[this.firstMissing]) this.firstMissing++;
     const round = this.round;
     round.asked.delete(index);
-    round.partBytes += packetLength;
+    round.dataBytes += part.length;
     if (round.firstPartAt === null) {
+      // The first measure: the whole request packet as sent and this part's
+      // whole packet as received, over the time between them.
       round.firstPartAt = now;
       const elapsed = now - round.startedAt;
-      if (elapsed > 0) this._measure((round.requestBytes + packetLength) / elapsed);
+      if (elapsed > 0) this.windows.measure((round.requestBytes + packetLength) / elapsed);
     }
     this.transfer._progress(part.length);
     if (round.asked.size === 0) await this._roundComplete(now);
@@ -579,18 +626,12 @@ export class IncomingResource {
   async _roundComplete(now) {
     const round = this.round;
     const elapsed = now - round.startedAt;
-    if (elapsed > 0) {
-      const rate = round.partBytes / elapsed;
-      this._measure(rate);
-      if (rate < RATE_VERY_SLOW && this.fastRounds === 0) {
-        this.verySlowRounds++;
-        if (this.verySlowRounds >= VERY_SLOW_ROUNDS_FOR_CEILING) this.ceiling = WINDOW_CEILING_VERY_SLOW;
-      }
-    }
-    if (this.window < this.ceiling) this.window++;
-    if (this.window - this.floor > WINDOW_GAP) this.floor++;
+    // The second measure: the data of the parts of the round, over the time
+    // from the request to the last of them. No time passed, no measure.
+    if (elapsed > 0) this.windows.measureRound(round.dataBytes / elapsed);
+    this.windows.grow();
     if (this.receivedCount === this.partCount) return this._assemble();
-    if (this.waitingForHashmap) return; // the update decides the next request
+    if (this.waitingForHashmap) return; // after ff, nothing more is asked until the update comes
     await this._requestParts();
   }
 
@@ -608,7 +649,7 @@ export class IncomingResource {
     this.retriesLeft = RECEIVER_RETRIES;
     this.waitingForHashmap = false;
     this.transfer._progress(0);
-    if (!this.round || this.round.asked.size === 0) await this._requestParts();
+    await this._requestParts(); // §10.4: the update's arrival makes the next request at once
   }
 
   // §10.6: join, open, drop the prefix, decompress, check, prove.
@@ -644,7 +685,7 @@ export class IncomingResource {
     if (this._timer) this._timer.cancel();
     this._timer = null;
     this.link._incoming.delete(this.hashHex);
-    this.link._resourceWindow = this.window;
+    this.link._resourceWindow = this.windows.window; // only the window carries over (§10.4)
   }
 
   _onCancelled() {

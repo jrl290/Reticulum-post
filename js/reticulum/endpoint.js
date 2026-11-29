@@ -34,7 +34,7 @@ import {
 } from './packet.js';
 import { OwnRatchets, REMEMBERED_RATCHET_SECONDS } from './ratchets.js';
 import { pathHashOf } from './requests.js';
-import { LateWatch } from './watch.js';
+import { ActionWatch } from './watch.js';
 
 export { UNKNOWN_HOPS };
 
@@ -136,6 +136,7 @@ export class SentPacket extends Emitter {
   _lost(report) {
     if (this.state !== 'sent') return;
     this.state = 'lost';
+    if (!report.abandoned && this.watch) this.watch.cancel(); // the failure is said by 'lost'
     this.emit('lost', report);
   }
 }
@@ -296,6 +297,23 @@ export class Endpoint extends Emitter {
     this._outbound = new Map();
     this._pathWatches = new Map();
     this._pathRequestHash = null;
+    /**
+     * §2.7: whether the connection is fast, from the round trip of the link to
+     * the RFed node, which the application reports (setConnectionRoundTrip).
+     * Until then it counts as slow, and the 5-second watches log nothing.
+     */
+    this.fastConnection = false;
+    this.connectionRoundTrip = null;
+  }
+
+  /**
+   * §2.7: the round trip (seconds) the link to the RFed node measured, each
+   * time that link comes up. 1 second or less is a fast connection, on which
+   * the 5-second watches log; more is a slow one, on which they do not.
+   */
+  setConnectionRoundTrip(seconds) {
+    this.connectionRoundTrip = seconds;
+    this.fastConnection = Number.isFinite(seconds) && seconds <= 1;
   }
 
   onListenerError(name, error) {
@@ -566,7 +584,7 @@ export class Endpoint extends Emitter {
       sent.truncatedHash = hash.slice(0, 16);
       sent.state = 'sent';
       // NEVER REMOVE EVER — see DESIGN_PRINCIPLES.md §1
-      sent.watch = new LateWatch(this, 'a packet proof', { destination: known.hashHex });
+      sent.watch = new ActionWatch(this, 'a packet being proved', { destination: known.hashHex });
       this._sent.set(toHex(sent.truncatedHash), sent);
       return sent;
     });
@@ -597,7 +615,7 @@ export class Endpoint extends Emitter {
       await this._transmit(raw);
       const hex = toHex(destinationHash);
       // NEVER REMOVE EVER — see DESIGN_PRINCIPLES.md §1
-      if (!this._pathWatches.has(hex)) this._pathWatches.set(hex, new LateWatch(this, 'a path request', { destination: hex }));
+      if (!this._pathWatches.has(hex)) this._pathWatches.set(hex, new ActionWatch(this, 'a path request being answered', { destination: hex }));
       return raw;
     });
   }

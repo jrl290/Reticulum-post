@@ -850,6 +850,21 @@ test('request_and_response_as_resources (§10.9)', async () => {
     assert.equal(ad.transferSize, 48 + 16 * (Math.floor((ad.dataSize + 4) / 16) + 1));
     assert.equal(ad.partCount, partCountOf(ad.transferSize));
   }
+  // Each Resource made again from its prefix, IV and random hash: the stream
+  // and the whole advertisement, map hashes included.
+  {
+    const { alice, aliceLink } = await establishedPair();
+    for (const [kind, data, prefix, iv, stream, ad, adHex] of [
+      ['request', packed, v.request_random_prefix, v.request_iv, v.request_stream, requestAd, v.request_advertisement],
+      ['response', unhex(v.packed_response), v.response_random_prefix, v.response_iv, v.response_stream, responseAd, v.response_advertisement],
+    ]) {
+      const resource = new OutgoingResource(aliceLink, data, { kind, requestId: unhex(v.request_id) });
+      alice.random.push(prefix, iv, ad.randomHash);
+      await alice.endpoint.run(() => resource._prepare());
+      assert.equal(hex(resource.stream), stream, `the ${kind} stream`);
+      assert.equal(hex(resource.advertisement()), adHex, `the ${kind} advertisement`);
+    }
+  }
 
   // The whole exchange: the request goes as a Resource, and so does the response.
   const { clock, alice, bob, aliceLink } = await establishedPair();
@@ -860,18 +875,16 @@ test('request_and_response_as_resources (§10.9)', async () => {
     assert.equal(hex(request.requestId), v.request_id);
     assert.equal(hex(request.data), hex(unpacked[2]));
     // The response Resource's prefix, stream IV and random hash are Bob's next draws.
-    bob.random.push(new Uint8Array(4), new Uint8Array(16), responseAd.randomHash);
+    bob.random.push(v.response_random_prefix, v.response_iv, responseAd.randomHash);
     return responseData;
   });
   clock.set(unpacked[0].value);
-  alice.random.push(new Uint8Array(4), new Uint8Array(16), requestAd.randomHash);
+  alice.random.push(v.request_random_prefix, v.request_iv, requestAd.randomHash);
   const pending = aliceLink.request(v.path, unpacked[2]);
   await settle(alice.endpoint);
   assert.equal(pending.idHex, v.request_id);
   assert.equal(pending.sentAs, 'resource');
-  const ours = decodeAdvertisement(await openLinkPacket(hex(alice.iface.sent[0].raw)));
-  assert.equal(hex(ours.hash), hex(requestAd.hash));
-  assert.equal(hex(encodeAdvertisement({ ...ours, hashmap: requestAd.hashmap })), v.request_advertisement, 'all but the map hashes, which depend on the stream');
+  assert.equal(hex(await openLinkPacket(hex(alice.iface.sent[0].raw))), v.request_advertisement, 'the request advertisement, as sent');
   // Run the two ends against each other until the response is in.
   let responseAdvertisement = null;
   for (let round = 0; round < 20 && pending.state !== 'answered'; round++) {
@@ -886,8 +899,7 @@ test('request_and_response_as_resources (§10.9)', async () => {
   }
   const answer = await pending.response;
   assert.equal(hex(answer.data), hex(responseData));
-  const theirs = decodeAdvertisement(await openLinkPacket(responseAdvertisement));
-  assert.equal(hex(encodeAdvertisement({ ...theirs, hashmap: responseAd.hashmap })), v.response_advertisement);
+  assert.equal(hex(await openLinkPacket(responseAdvertisement)), v.response_advertisement, 'the response advertisement, as sent');
 });
 
 test('resource_split (§10.8)', async () => {
@@ -909,6 +921,30 @@ test('resource_split (§10.8)', async () => {
     assert.equal(ad.requestId, null);
   }
   assert.notEqual(hex(second.hash), hex(first.hash));
+
+  // The data, made as the vector says, and each segment made again from it.
+  assert.match(v.data_made_as, /'Reticulum-post js reticulum vectors v1\/resource\/split\/0'/);
+  const pieces = [];
+  for (let i = 0, made = 0; made < v.data_size; i++, made += 32) {
+    pieces.push(await sha256(bytes.utf8(`Reticulum-post js reticulum vectors v1/resource/split/${i}`)));
+  }
+  const data = bytes.concat(...pieces).subarray(0, v.data_size);
+  assert.equal(hex(await sha256(data)), v.data_sha256);
+  const { alice, aliceLink } = await establishedPair();
+  let originalHash = null;
+  for (const [i, seg] of v.segments.entries()) {
+    const share = data.subarray(seg.data_from, seg.data_to);
+    const resource = new OutgoingResource(aliceLink, share, { split: { segment: i + 1, segments: v.segments.length, originalHash, totalSize: v.data_size } });
+    alice.random.push(seg.random_prefix, seg.iv, seg.random_hash);
+    await alice.endpoint.run(() => resource._prepare());
+    assert.equal(resource.stream.length, seg.stream_length);
+    assert.equal(hex(await sha256(resource.stream)), seg.stream_sha256);
+    assert.equal(resource.parts.length, seg.parts);
+    assert.equal(hex(resource.hash), seg.resource_hash);
+    assert.equal(hex(resource.expectedProof), seg.expected_proof);
+    assert.equal(hex(resource.advertisement()), [v.segment_1_advertisement, v.segment_2_advertisement][i], `segment ${i + 1}'s advertisement`);
+    originalHash = originalHash || resource.hash;
+  }
 });
 
 test('link_close (§8.8)', async () => {

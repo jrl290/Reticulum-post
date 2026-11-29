@@ -8,7 +8,7 @@ import { truncatedHash } from './crypto.js';
 import { Emitter } from './emitter.js';
 import { ReticulumError } from './errors.js';
 import * as msgpack from './msgpack.js';
-import { LateWatch } from './watch.js';
+import { ActionWatch } from './watch.js';
 
 /** The path hash: the truncated hash of the path, as UTF-8 (§9.1). */
 export async function pathHashOf(path) {
@@ -103,7 +103,7 @@ export class PendingRequest extends Emitter {
     this._startWait();
     if (this.watchResponse) {
       // NEVER REMOVE EVER — see DESIGN_PRINCIPLES.md §1
-      this._watch = new LateWatch(this.link.endpoint, `the response to a request for ${this.path}`, { link: this.link.idHex, request: this.idHex });
+      this._watch = new ActionWatch(this.link.endpoint, `the response to a request for ${this.path} beginning`, { link: this.link.idHex, request: this.idHex });
     }
   }
 

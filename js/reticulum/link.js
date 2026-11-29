@@ -22,7 +22,7 @@ import {
   ResourceFlag,
   decodeAdvertisement,
 } from './resource.js';
-import { LateWatch } from './watch.js';
+import { ActionWatch } from './watch.js';
 
 export const LinkState = Object.freeze({
   PENDING: 'pending', // the initiator has sent its request and waits for the proof
@@ -66,6 +66,7 @@ export class SentLinkPacket extends Emitter {
     this.raw = raw;
     this.hash = hash;
     this.state = 'sent';
+    this.watch = null;
     this.proved = new Promise((resolve, reject) => {
       this._resolve = resolve;
       this._reject = reject;
@@ -75,6 +76,7 @@ export class SentLinkPacket extends Emitter {
 
   _proved() {
     this.state = 'proved';
+    if (this.watch) this.watch.succeeded();
     this.emit('proved', this);
     this._resolve(this);
   }
@@ -82,7 +84,15 @@ export class SentLinkPacket extends Emitter {
   _fail(code, message) {
     if (this.state !== 'sent') return;
     this.state = 'failed';
+    if (this.watch) this.watch.cancel();
     this._reject(new ReticulumError(code, message));
+  }
+
+  /** Stops waiting for the proof. */
+  forget() {
+    if (this.state !== 'sent') return;
+    this.link._sent.delete(toHex(this.hash));
+    this._fail('cancelled', 'no longer waiting for the proof');
   }
 }
 
@@ -231,7 +241,7 @@ export class Link extends Emitter {
     }
     this._lastSent = this._requestSentAt;
     // NEVER REMOVE EVER — see DESIGN_PRINCIPLES.md §1
-    this._watch = new LateWatch(ep, 'a link', { link: this.idHex, destination: this.remote.hashHex });
+    this._watch = new ActionWatch(ep, 'a link coming up', { link: this.idHex, destination: this.remote.hashHex });
     // §8.9: 6 seconds plus 6 per hop, counting at least one; a ceiling, not an expectation.
     const wait = 6 + 6 * Math.max(1, this.hops);
     this._deadline = ep._after(wait, 'a link establishment wait', () => {
@@ -315,7 +325,7 @@ export class Link extends Emitter {
     // §8.9: 6 seconds per hop of the request, at least one, plus 360.
     const wait = 6 * Math.max(1, link.hops) + 360;
     link._deadline = endpoint._after(wait, 'a link handshake wait', () => {
-      if (link.state === LinkState.HANDSHAKE) link._teardown('timeout', `no round-trip packet came within ${wait} s`);
+      if (link.state === LinkState.HANDSHAKE) return link._close('timeout', `no round-trip packet came within ${wait} s`);
     });
     return link;
   }
@@ -424,7 +434,11 @@ export class Link extends Emitter {
       const raw = await this._seal(Context.NONE, data);
       const hash = await this._put(raw);
       const sent = new SentLinkPacket(this, raw, hash);
-      if (expectProof) this._sent.set(toHex(hash), sent);
+      if (expectProof) {
+        this._sent.set(toHex(hash), sent);
+        // NEVER REMOVE EVER — see DESIGN_PRINCIPLES.md §1
+        sent.watch = new ActionWatch(this.endpoint, 'a link packet being proved', { link: this.idHex });
+      }
       return sent;
     });
   }
@@ -521,16 +535,27 @@ export class Link extends Emitter {
     return resource;
   }
 
-  /** Closes the link (§8.8): a pending one without sending anything. */
+  /**
+   * Closes the link (§8.8). Only an initiator's link still waiting for its
+   * proof closes without sending anything: it has no key yet. Every other
+   * link sends the close, a responder's link in its handshake included.
+   */
   close() {
     return this.endpoint.run(() => this._close('closed', 'closed by this end'));
   }
 
   async _close(code, reason) {
     if (this.state === LinkState.CLOSED) return;
-    if (this.isUp) {
+    if (this.state !== LinkState.PENDING && this._key) {
       try {
-        await this._sendEncrypted(Context.CLOSE, this.id);
+        const raw = encodePacket({
+          packetType: PacketType.DATA,
+          destinationType: DestinationType.LINK,
+          destination: this.id,
+          context: Context.CLOSE,
+          data: await this._key.seal(this.id, this.endpoint.random(16)),
+        });
+        await this._put(raw);
       } catch (error) {
         this.endpoint.log('warn', 'the link close could not be sent', { link: this.idHex, error: String(error) });
       }
@@ -543,8 +568,14 @@ export class Link extends Emitter {
   async _receive(packet) {
     if (this.state === LinkState.CLOSED || this.state === LinkState.PENDING) return;
     if (this.state === LinkState.HANDSHAKE) {
+      // §8.3: before the round-trip packet, the responder takes only it and a
+      // close, and drops every other packet on the link, keepalives included.
       if (packet.context === Context.ROUND_TRIP) return this._receiveRoundTrip(packet);
-      return; // nothing else is taken before the round-trip packet
+      if (packet.context === Context.CLOSE) {
+        const plaintext = await this._key.open(packet.data);
+        if (plaintext && equal(plaintext, this.id)) this._teardown('closed', 'closed by the other end');
+      }
+      return;
     }
     switch (packet.context) {
       case Context.KEEPALIVE:
@@ -778,14 +809,20 @@ export class Link extends Emitter {
 
   // §10.9: request, response, or ordinary, decided in that order.
   async _onAdvertisement(plaintext) {
+    // §10.3: an advertisement that opens but is not a map of all eleven keys,
+    // or names a transfer of more than 3 × 1,048,575 bytes, closes the link:
+    // the other end is broken, and nothing more on the link can be trusted.
     const ad = decodeAdvertisement(plaintext);
-    if (!ad) return this.endpoint.log('warn', 'a Resource advertisement that cannot be read was ignored', { link: this.idHex });
+    if (!ad) {
+      this.endpoint.log('warn', 'a Resource advertisement that cannot be read closes the link', { link: this.idHex });
+      return this._close('invalid', 'a Resource advertisement that cannot be read');
+    }
+    if (ad.transferSize > MAX_ADVERTISED) {
+      this.endpoint.log('warn', 'a Resource advertised as larger than 3 × 1,048,575 bytes closes the link', { link: this.idHex });
+      return this._close('invalid', 'a Resource advertised as too large');
+    }
     const hex = toHex(ad.hash);
     if (this._incoming.has(hex) || this._judging.has(hex)) return; // advertised again
-    if (ad.transferSize > MAX_ADVERTISED) {
-      this.endpoint.log('warn', 'a Resource advertised as larger than 3 segments was refused', { link: this.idHex });
-      return this._refuse(ad.hash);
-    }
     if (ad.segment > 1) {
       const transfer = this._transfers.get(toHex(ad.originalHash));
       if (!transfer || transfer.state !== 'between-segments' || ad.segment !== transfer.nextSegment) return;

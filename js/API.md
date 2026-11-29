@@ -41,11 +41,15 @@ await link.close();
 - **Outcomes come from events.** Opening a link returns the Link at once;
   `established`, `up` and `closed` give the outcome (DESIGN_PRINCIPLES §7).
   Waits in the library are ceilings from the description, not expectations.
-- **§1 watches log; they decide nothing.** A response that begins more than
-  5 s after its request was delivered (§9.3) and a Resource silent for more
-  than 5 s (§10.10) are logged as `DESIGN_PRINCIPLES §1 violation: ...`.
-  So are a link that comes up, a path request answered and a packet proved
-  more than 5 s after the send (see QUESTIONS.md, Q14).
+- **§1 watches log; they decide nothing (§2.7).** A link coming up, a path
+  request answered, a packet proved (one whose proof is awaited), a
+  request's response beginning, and a transfer moving: each watch logs
+  `DESIGN_PRINCIPLES §1 violation: ...` once, at the moment 5 seconds have
+  passed without what it waits for; exactly 5 s is within the rule. Only on a
+  fast connection: the application reports the round trip of its link to its
+  RFed node with `setConnectionRoundTrip()` each time that link comes up (1 s
+  or less is fast); until then the connection counts as slow and the watches
+  log nothing.
 - **Failures** are `ReticulumError`s with a `code`: `closed`, `not-up`,
   `too-long`, `unknown-destination`, `no-interface`, `timeout`, `lost`,
   `refused`, `too-large`, `cancelled`, `rejected`, `corrupt`, `invalid`,
@@ -77,6 +81,8 @@ await link.close();
 | `openLink(destinationHash, options)` | `Link` | Opens a link (§8.1); throws `unknown-destination` when no key is known. `options`: `resources`, `maxRequestSize`, `proveLinkPackets`, as for own destinations, for this end. |
 | `link(id)` | `Link \| null` | |
 | `idle()` | `Promise` | Settles once nothing is queued (tests). |
+| `setConnectionRoundTrip(seconds)` | | §2.7: the round trip of the link to the RFed node, each time it comes up; `fastConnection` is then true for 1 s or less. |
+| `fastConnection`, `connectionRoundTrip` | | |
 
 Event `announce`, for each accepted announce (§6.3): `{ destinationHash,
 identity, publicKey, nameHash, appData, hops, ratchet, emittedAt,
@@ -157,13 +163,13 @@ wait is the application's choice, §7.4). Events `proved`, `lost`.
 | `destination` | the responder's `OwnDestination` |
 | `remoteIdentity` | the destination's identity at an initiator; at a responder, the one the initiator identified as, or null |
 | `established` | settles when the link is up, or fails when it closes first |
-| `send(data, { expectProof })` | Data on the link, at most 431 bytes (§8.4); gives a `SentLinkPacket` whose `proved` settles on a valid proof when `expectProof` is set (§8.5). Fails at once on a closed link. |
+| `send(data, { expectProof })` | Data on the link, at most 431 bytes (§8.4); gives a `SentLinkPacket` whose `proved` settles on a valid proof when `expectProof` is set (§8.5); `forget()` stops waiting. Fails at once on a closed link. |
 | `identify(identity)` | The initiator says who it is (§8.6). |
 | `request(path, data, options)` | Gives a `PendingRequest` at once (below). |
 | `handle(path, handler, { allow })` | Answers requests the other end sends on this link (for the initiator's end, §9). |
 | `sendResource(data)` | Gives an `OutgoingResource` at once; at most 1,048,575 bytes (§10.8). |
 | `resources` | What this end takes of ordinary Resources (as for own destinations). |
-| `close()` | Closes the link (§8.8); a pending one sends nothing. |
+| `close()` | Closes the link (§8.8). Only an initiator's link still waiting for its proof sends nothing; every other one, a responder's in its handshake included, sends the close. |
 
 Events: `up`, `closed` (`{ code, reason }`), `stale`, `active`, `data` (a
 `LinkPacket`: `data`, `hash`, `prove()`), `identified` (an `Identity`),
@@ -198,6 +204,11 @@ Also `id`, `idHex`, `path`, `state`, `sentAs` (`packet` or `resource`),
 (settles when proved; fails `cancelled`, `rejected`, `timeout`, `closed`),
 `cancel()`. Events `progress` (`{ sent, total }` parts), `complete`,
 `failed`.
+
+An advertisement that opens but is not a map of all eleven keys, or whose
+`t` is more than 3 × 1,048,575, closes the link (§10.3). The receiver's
+window is a `ReceiveWindow` (§10.4); only its size carries over to the next
+Resource on the link.
 
 `IncomingTransfer` (one Resource, or the segments of a split one put
 together): `kind` (`data`, `request`, `response`), `size`, `segments`,

@@ -125,17 +125,14 @@ export function join2(a, b, latency = 0) {
 
 /** Waits until every endpoint is idle and no delivery is in flight. */
 export async function settle(...endpoints) {
+  // A pass ends only when no endpoint took on anything during the whole pass:
+  // a delivery from one endpoint can reach another after that one was looked at.
   for (let i = 0; i < 10000; i++) {
+    const before = endpoints.map((e) => e._tail);
     await new Promise((r) => setImmediate(r));
     await Promise.all(endpoints.map((e) => e.idle()));
     await new Promise((r) => setImmediate(r));
-    let busy = false;
-    for (const e of endpoints) {
-      const tail = e._tail;
-      await e.idle();
-      if (tail !== e._tail) busy = true;
-    }
-    if (!busy) return;
+    if (endpoints.every((e, j) => e._tail === before[j])) return;
   }
   throw new Error('the endpoints did not settle');
 }

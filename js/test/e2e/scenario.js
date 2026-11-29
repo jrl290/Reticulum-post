@@ -118,6 +118,9 @@ export async function runScenario({ url, peer, say = (line) => console.log(line)
   await within(link.established, 'the link the browser opened');
   await peer.next('link_established');
   expect(link.state === 'active', 'a link opened by the browser', `round trip ${link.rtt.toFixed(3)} s`);
+  // §2.7: the application reports its RFed link's round trip; the peer stands in for the RFed node here.
+  endpoint.setConnectionRoundTrip(link.rtt);
+  say(`  the connection counts as ${endpoint.fastConnection ? 'fast' : 'slow'} (§2.7)`);
 
   // A request and its response.
   const echo = link.request('/e2e/echo', utf8('ping from the browser'));
