@@ -93,10 +93,24 @@ operator's page under `/admin` is not part of the protocol.)
   raw Reticulum packet, exactly as it would be on any other interface: no
   framing, no access code unless the row has one.
 - **Sizes.** A packet may be at most `max_packet_bytes` long (the node's
-  `[http] max_packet_bytes`, 512 by default, plus the size of the row's
+  `[http] max_packet_bytes`, 516 by default, plus the size of the row's
   interface access code if it has one), and an exchange carries at most
   `max_batch_packets` packets (64 by default). The registration answer gives
   both (§4.6).
+  - **Why 516.** Stock RNS packs every packet to at most its MTU, 500 bytes.
+    When it sends one toward a destination more than one hop away, it then
+    inserts the 16-byte transport id of the next transport node, so the
+    largest packet it puts on the wire is 516 bytes. Stock LXMF's largest
+    opportunistic messages travel as 515. A smaller limit refuses them.
+  - **A longer packet.** An upload holding one is refused whole (`400 packet
+    too large`, with its `index`), every other packet in it too. So a client
+    drops such a packet on its own before it uploads: both PostInterfaces drop
+    it and log it (§10.2), and a browser's interface refuses it at once
+    (§14).
+  - **What the node delivers.** Every packet it delivers came to it in an
+    upload or was made by it, and is no longer than 516 bytes, besides the
+    access code of a row that has one. A packet it forwards on its last hop
+    has its transport id taken off, as a transport node does.
 - **Cadence.** The node tells each client how often to exchange when idle,
   `idle_exchange_interval_ms` (1,000 by default), in every registration and
   exchange answer.
@@ -298,7 +312,7 @@ and no count:
 ```
 200 {"status": "registered", "interface_id": "<32 hex>", "identity_hash": "<H, 32 hex>",
      "session_token_encrypted": "<hex>", "idle_exchange_interval_ms": 1000,
-     "max_batch_packets": 64, "max_packet_bytes": 512}
+     "max_batch_packets": 64, "max_packet_bytes": 516}
 ```
 
 The session token is 32 random bytes as 64 lower-case hex characters, sent
@@ -325,7 +339,7 @@ A **legacy** registration is answered with the token in plain text:
 
 ```
 200 {"status": "registered", "interface_id": "<32 hex>", "session_token": "<64 hex>",
-     "idle_exchange_interval_ms": 1000, "max_batch_packets": 64, "max_packet_bytes": 512}
+     "idle_exchange_interval_ms": 1000, "max_batch_packets": 64, "max_packet_bytes": 516}
 ```
 
 with `peer_interface_id` and `peer_session_token` too, as registered, when the
@@ -635,6 +649,10 @@ starts. In wake mode it listens for wakes on
 `wake_listen_host:wake_listen_port` (by default `127.0.0.1:8080`) at
 `/v1/wake`; in poll mode it exchanges every `idle_exchange_interval_ms`, or its
 own `poll_interval`, at least every second. It sends no servers.
+
+**Both PostInterfaces** drop, on its own and with a warning in the log, a
+packet longer than the `max_packet_bytes` of the node's registration answer,
+so the rest of the upload still goes (§2).
 
 ### 10.3 PHP peers
 

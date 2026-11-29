@@ -394,6 +394,7 @@ The context byte says what a packet is for. The packet types are in the flags.
 | the most plaintext such a packet carries with its one address (§7.1) | 399 | ⌊(500 − 19 − 48 − 32) / 16⌋ × 16 − 1 |
 | the most plaintext in one link packet (the link MDU) | 431 | ⌊(500 − 1 − 19 − 48) / 16⌋ × 16 − 1 |
 | a Resource part | 464 | §10.2 |
+| the largest packet the node delivers | 516 | the MTU, plus a 16-byte transport id (`spec/POST.md` §2) |
 
 Every link the browser takes part in has an MTU of 500 (§8.1), so these
 numbers hold on all of them.
@@ -402,8 +403,10 @@ numbers hold on all of them.
 plaintext is longer than 431 bytes. A send over the limit fails at once and
 nothing goes to the interface; anything larger is sent as a Resource
 (requests and responses: §9; LXMF messages: Retichat-js `LXMF_BEHAVIOUR.md`).
-The interface refuses any packet longer than the node takes, 500 bytes
-(`spec/`). Pinned by Retichat-js `link_mdu.test.mjs`.
+The interface refuses any packet longer than the node takes: its
+`max_packet_bytes`, 516 unless its registration answer says otherwise
+(`spec/POST.md` §2, §14). A packet the browser writes has one address and
+is at most 500 bytes. Pinned by Retichat-js `link_mdu.test.mjs`.
 
 ### 5.4 What is encrypted
 
@@ -454,6 +457,12 @@ The interface hands the stack whole packets. The stack:
 | proof, context `ff` | the browser's pending link with that id (§8.2) |
 | proof, context `05` | the link with that id, for its outgoing Resource (§10.6) |
 | any other proof | the link with that id, if there is one (§8.5); otherwise the browser's record of the packet it proves (§7.4) |
+
+**Sizes.** The browser takes every packet its node delivers, up to 516
+bytes, the node's `max_packet_bytes` (`spec/POST.md` §2), and drops none for
+its size. A packet the node forwards on its last hop comes without a
+transport id, at most 500 bytes. One that keeps a transport id can be up to
+516.
 
 A packet for something the browser does not have is dropped, silently. The
 transport id of a packet that has one is not checked: the destination alone
