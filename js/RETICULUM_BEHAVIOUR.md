@@ -498,14 +498,14 @@ requests itself; its node does (`spec/`), so the browser never sends context
 
 An announce is accepted only when all of these hold:
 
-0. its destination type is single (0). An announce that says any other type
+1. its destination type is single (0). An announce that says any other type
    is dropped, as stock RNS drops one;
-1. its data is at least 148 bytes, or 180 when the context flag is set;
-2. the signature checks out over the signed fields (§6.1) with the announced
+2. its data is at least 148 bytes, or 180 when the context flag is set;
+3. the signature checks out over the signed fields (§6.1) with the announced
    public key;
-3. the destination hash is the truncated hash of the announced name hash then
+4. the destination hash is the truncated hash of the announced name hash then
    the truncated hash of the announced public key;
-4. if a public key is already known for that destination hash, the announced
+5. if a public key is already known for that destination hash, the announced
    one is the same. A different key for a known address is refused: it is a
    collision or an attempt to take over the address. (The code this replaces
    does not make this check; stock RNS does.)
