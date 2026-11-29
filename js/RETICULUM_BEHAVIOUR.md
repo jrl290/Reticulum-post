@@ -277,9 +277,11 @@ ratchets on its `lxmf.delivery` destination only, as LXMF does.
   The format of the store is the implementation's choice. (Stock RNS keeps a
   file holding a msgpack map of the signature and the msgpack list of keys.)
 - **Our rule:** if the new ratchet cannot be stored, the rotation is undone:
-  the new key is not used and not announced, so the browser never announces a
-  key it could lose. (Stock RNS turns ratchets off instead.) Pinned by
-  Retichat-js `ratchets.test.mjs`.
+  the new key is dropped and the time of the last rotation is put back, so the
+  next announce tries again. The announce still goes, carrying the newest
+  ratchet that was stored (or none, if there is none), so the browser never
+  announces a key it could lose. (Stock RNS turns ratchets off and the
+  announce fails.) Pinned by Retichat-js `ratchets.test.mjs`.
 
 *Vector: `announces_with_ratchets`* (a rotation, an announce exactly 1,800
 seconds later with the same ratchet, and a rotation one second after that).
@@ -417,7 +419,9 @@ The interface hands the stack whole packets. The stack:
 | proof, context `05` | the link with that id, for its outgoing Resource (§10.6) |
 | any other proof | the link with that id, if there is one (§8.5); otherwise the browser's record of the packet it proves (§7.4) |
 
-A packet for something the browser does not have is dropped, silently.
+A packet for something the browser does not have is dropped, silently. The
+transport id of a packet that has one is not checked: the destination alone
+decides where it goes.
 
 Stock RNS also drops a packet whose hash it has seen recently. The browser
 keeps no such list: its PHP node drops repeats before delivering (`spec/`),
@@ -542,8 +546,8 @@ When the web client asks for a path is the application's choice (LXMF, RFed).
 
 (Transport nodes put their own identity hash between the destination hash and
 the tag, making 48 bytes. Nodes accept both forms; an endpoint sends the
-32-byte one. Today's web client sends the 48-byte form with the hash of a
-throwaway identity, which no node can mistake for a path, so it changes
+32-byte one. The code this replaces sends the 48-byte form with the hash of
+a throwaway identity, which no node can mistake for a path, so it changes
 nothing.)
 
 *Vectors: `path_request`, `path_response_relayed`.*
@@ -583,7 +587,7 @@ A proof says that the destination a packet was written to received it. It is:
   (flags `03`);
 - addressed to the truncated hash of the packet proved;
 - its data is the Ed25519 signature, by the proving destination's identity,
-  of the full hash of the packet proved: 64 bytes.
+  whose message is the 32-byte full hash of the packet proved: 64 bytes.
 
 This short form is what stock RNS sends. A long form also exists, the full
 hash of the packet (32 bytes) then the same signature: 96 bytes. Stock RNS
@@ -627,10 +631,11 @@ for this link only. It sends:
   key (32 bytes).
 
 Stock RNS 1.5.2 adds three **signalling bytes** after the two keys: the MTU
-the initiator wants and the link mode, in 24 bits, big-endian. The mode is
-the top 3 bits, the MTU the low 21. Mode 1 is AES-256-CBC, the only mode in
-use, so a request for MTU 500 ends in `2001f4`. A request without the three
-bytes means MTU 500 and mode 1.
+the initiator wants and the link mode. Read as one 24-bit number, big-endian,
+the top 3 bits (bits 7–5 of the first byte) are the mode and the low 21 bits
+(the rest of the first byte, then the other two) are the MTU. Mode 1 is
+AES-256-CBC, the only mode in use, so a request for MTU 500 ends in `2001f4`.
+A request without the three bytes means MTU 500 and mode 1.
 
 The browser sends its requests without signalling bytes, 64 bytes of data.
 Its links always have an MTU of 500.
@@ -643,7 +648,8 @@ header or to the signalling bytes on the way.
 **As the responder.** When a link request reaches one of the browser's own
 destinations that accepts links:
 
-1. Its data must be exactly 64 or 67 bytes; anything else is refused.
+1. Its data must be exactly 64 or 67 bytes; anything else is refused. (The
+   code this replaces takes anything of 64 bytes or more.)
 2. With signalling bytes, their mode must be 1; any other mode is refused.
    The MTU asked for is not used: the browser's links have an MTU of 500.
 3. The responder makes a new X25519 key pair for the link, works out the link
@@ -668,9 +674,10 @@ The signature is by the destination's identity, of: the link id, the
 responder's X25519 public key for the link, the destination identity's
 Ed25519 public key, and the signalling bytes when they are sent.
 
-Stock RNS sends the signalling bytes with the MTU it settled on. The browser,
-as a responder, sends none (96 bytes of data), and stock initiators then take
-the link's MTU to be 500.
+A stock RNS responder always sends the signalling bytes, with the MTU it
+settled on (500 for a request without them), so its proofs have 99 bytes of
+data. The browser, as a responder, sends none (96 bytes of data), and stock
+initiators then take the link's MTU to be 500.
 
 **The initiator** checks a proof for its pending link with that id:
 
@@ -731,8 +738,8 @@ A packet on a link is proved with:
 - packet type 3 (proof), destination type 3 (flags `0f`), context `00`,
   addressed to the link id;
 - its data: the full hash of the packet proved (32 bytes), then the prover's
-  signature of that hash (64 bytes), signed as §8.2 says (the initiator with
-  its link key, the responder with its identity).
+  signature (64 bytes) whose message is that 32-byte hash, signed as §8.2
+  says (the initiator with its link key, the responder with its identity).
 
 The sender of the proved packet checks that the hash is one it sent on that
 link and that the signature checks out with the other end's key. A valid proof
@@ -838,7 +845,7 @@ fails nothing. Pinned by Retichat-js `link_request_lost.test.mjs`.
 
 **The responder's wait for the round-trip packet** is 6 seconds per hop of
 the request (at least one) plus 360 seconds. If it has not come by then, the
-link is forgotten.
+link is forgotten. (The code this replaces never gives up on it.)
 
 These waits are ceilings, so that every attempt reaches an end. They are not
 what a link is expected to take (DESIGN_PRINCIPLES §1 and §4).
