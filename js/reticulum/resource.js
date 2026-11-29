@@ -232,8 +232,10 @@ export class OutgoingResource extends Emitter {
     this._watch = new ProgressWatch(this.link.endpoint, 'an outgoing Resource', { link: this.link.idHex, resource: this.hashHex });
   }
 
-  async _advertise() {
-    await this.link._sendEncrypted(Context.RESOURCE_ADVERTISEMENT, this.advertisement());
+  // The first advertisement fails the send at once when the interface refuses
+  // it; one sent again on a timer is quiet (§10.10).
+  async _advertise({ quiet = false } = {}) {
+    await this.link._sendEncrypted(Context.RESOURCE_ADVERTISEMENT, this.advertisement(), null, { quiet });
     this.state = 'advertised';
     const rtt = this.link.rtt ?? 0;
     const wait = this.advertisementWait !== null ? this.advertisementWait : 6 * rtt + 1;
@@ -249,7 +251,7 @@ export class OutgoingResource extends Emitter {
     if (this.state !== 'advertised') return;
     if (this._advertisements >= ADVERTISEMENT_RETRIES) return this._cancel('timeout', 'no request for parts came');
     this._advertisements++;
-    await this._advertise(); // a re-advertisement is not progress (§10.10)
+    await this._advertise({ quiet: true }); // a re-advertisement is not progress (§10.10)
   }
 
   async _transferTimedOut() {
@@ -297,7 +299,7 @@ export class OutgoingResource extends Emitter {
         this._cursor = i;
         first = false;
       }
-      await this.link._sendPlain(Context.RESOURCE_PART, this.parts[i]);
+      await this.link._sendPlain(Context.RESOURCE_PART, this.parts[i], { quiet: true });
       if (!this._sentOnce[i]) {
         this._sentOnce[i] = 1;
         this.partsSent++;
@@ -323,7 +325,7 @@ export class OutgoingResource extends Emitter {
       }
       if (block < 0) return this._cancel('invalid', 'a hashmap update was asked for after a map hash that ends no block');
       const hashes = concat(...this.mapHashes.slice(block * HASHMAP_BLOCK, (block + 1) * HASHMAP_BLOCK));
-      await this.link._sendEncrypted(Context.RESOURCE_HASHMAP_UPDATE, concat(this.hash, msgpack.encode([block, hashes])));
+      await this.link._sendEncrypted(Context.RESOURCE_HASHMAP_UPDATE, concat(this.hash, msgpack.encode([block, hashes])), null, { quiet: true });
     }
     if (this._watch) this._watch.progress();
     this.emit('progress', { sent: this.partsSent, total: this.parts.length });
@@ -509,9 +511,9 @@ export class IncomingResource {
     const head = reachedEnd ? concat(Uint8Array.of(0xff), this.hashmap[this.knownCount - 1]) : Uint8Array.of(0x00);
     const plaintext = concat(head, this.hash, ...wanted.map((p) => this.hashmap[p]));
     if (reachedEnd) this.waitingForHashmap = true;
-    const raw = await this.link._sendEncrypted(Context.RESOURCE_PART_REQUEST, plaintext);
+    const raw = await this.link._sendEncrypted(Context.RESOURCE_PART_REQUEST, plaintext, null, { quiet: true });
     const now = this.link.endpoint.clock.now();
-    this.round = { asked: new Set(wanted), startedAt: now, requestBytes: raw.length, firstPartAt: null, partBytes: 0, fast: false };
+    this.round = { asked: new Set(wanted), startedAt: now, requestBytes: raw ? raw.length : 0, firstPartAt: null, partBytes: 0, fast: false };
     const rtt = this.link.rtt ?? 0;
     // Our rule (§10.10): the larger of 4 s and 6 round trips, plus 0.5 s for each retry already used.
     const wait = Math.max(4, 6 * rtt) + 0.5 * (RECEIVER_RETRIES - this.retriesLeft);
@@ -631,7 +633,7 @@ export class IncomingResource {
     const check = await sha256(concat(data, this.randomHash));
     if (!equal(check, this.hash)) return this._fail('corrupt', 'the Resource did not check out against its hash');
     const proof = await sha256(concat(data, this.hash));
-    await link._sendPlain(Context.RESOURCE_PROOF, concat(this.hash, proof), { proof: true });
+    await link._sendPlain(Context.RESOURCE_PROOF, concat(this.hash, proof), { proof: true, quiet: true });
     this.state = 'complete';
     this._end();
     this.transfer._progress(0);

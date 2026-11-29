@@ -269,9 +269,9 @@ export class Link extends Emitter {
     if (this._deadline) this._deadline.cancel();
     this._deadline = null;
     this._up(now);
-    // §8.3: the round trip, as msgpack float64.
-    await this._sendEncrypted(Context.ROUND_TRIP, msgpack.encode(msgpack.float64(this.rtt)));
     this._schedule();
+    // §8.3: the round trip, as msgpack float64.
+    await this._sendEncrypted(Context.ROUND_TRIP, msgpack.encode(msgpack.float64(this.rtt)), null, { quiet: true });
   }
 
   /** As the responder: a link request reached one of our destinations that accepts links (§8.1). */
@@ -378,23 +378,39 @@ export class Link extends Emitter {
     return hash;
   }
 
-  async _sendEncrypted(context, plaintext, onLost = null) {
-    const raw = await this._seal(context, plaintext);
-    await this._put(raw, onLost);
+  // `quiet` is for Reticulum's own sends (keepalives, retransmissions, parts,
+  // proofs): one the interface refuses is logged and the protocol goes on, as
+  // if the packet had been lost on the way. A send the application asked for
+  // fails at once instead.
+  async _sendEncrypted(context, plaintext, onLost = null, { quiet = false } = {}) {
+    let raw = null;
+    try {
+      raw = await this._seal(context, plaintext);
+      await this._put(raw, onLost);
+    } catch (error) {
+      if (!quiet) throw error;
+      this.endpoint.log('debug', `a link packet (context ${context}) was not sent: ${error.message}`, { link: this.idHex });
+    }
     return raw;
   }
 
   // A packet whose data is not encrypted: keepalives, Resource parts and proofs (§5.4).
-  async _sendPlain(context, data, { proof = false } = {}) {
-    this._requireUp();
-    const raw = encodePacket({
-      packetType: proof ? PacketType.PROOF : PacketType.DATA,
-      destinationType: DestinationType.LINK,
-      destination: this.id,
-      context,
-      data,
-    });
-    await this._put(raw);
+  async _sendPlain(context, data, { proof = false, quiet = false } = {}) {
+    let raw = null;
+    try {
+      this._requireUp();
+      raw = encodePacket({
+        packetType: proof ? PacketType.PROOF : PacketType.DATA,
+        destinationType: DestinationType.LINK,
+        destination: this.id,
+        context,
+        data,
+      });
+      await this._put(raw);
+    } catch (error) {
+      if (!quiet) throw error;
+      this.endpoint.log('debug', `a link packet (context ${context}) was not sent: ${error.message}`, { link: this.idHex });
+    }
     return raw;
   }
 
@@ -554,7 +570,7 @@ export class Link extends Emitter {
       case Context.NONE: {
         const hash = await packetHash(packet.raw);
         const received = new LinkPacket(this, plaintext, hash);
-        if (this.proveLinkPackets) await this._proveNow(hash);
+        if (this.proveLinkPackets) await this._proveNow(hash, { quiet: true });
         this.emit('data', received);
         return;
       }
@@ -617,7 +633,7 @@ export class Link extends Emitter {
     if (this.role !== 'responder' || byte !== 0xff) return;
     const now = this.endpoint.clock.now();
     const gate = keepaliveSeconds(this._peerRtt ?? this.rtt);
-    if (this._lastSent === null || now - this._lastSent >= gate) await this._sendPlain(Context.KEEPALIVE, Uint8Array.of(0xfe));
+    if (this._lastSent === null || now - this._lastSent >= gate) await this._sendPlain(Context.KEEPALIVE, Uint8Array.of(0xfe), { quiet: true });
   }
 
   // §8.5: a proof of one of our packets on this link.
@@ -653,9 +669,10 @@ export class Link extends Emitter {
 
   // §8.5: the hash, then its signature: the initiator signs with its link
   // key, the responder with its destination's identity.
-  async _proveNow(hash) {
+  async _proveNow(hash, { quiet = false } = {}) {
+    this._requireUp();
     const signature = this.role === 'initiator' ? await this._ed25519.sign(hash) : await this.destination.identity.sign(hash);
-    return this._sendPlain(Context.NONE, concat(hash, signature), { proof: true });
+    return this._sendPlain(Context.NONE, concat(hash, signature), { proof: true, quiet });
   }
 
   async _onIdentify(plaintext) {
@@ -713,7 +730,7 @@ export class Link extends Emitter {
     if (!this.isUp) return;
     const packed = packResponse(requestId, value);
     if (packed.length <= LINK_MDU) {
-      await this._sendEncrypted(Context.RESPONSE, packed);
+      await this._sendEncrypted(Context.RESPONSE, packed, null, { quiet: true });
       return;
     }
     if (packed.length > MAX_SEGMENT) {
@@ -721,7 +738,11 @@ export class Link extends Emitter {
       return;
     }
     const resource = new OutgoingResource(this, packed, { kind: 'response', requestId });
-    await resource._start();
+    try {
+      await resource._start();
+    } catch (error) {
+      resource._fail(error.code || 'failed', `the response could not be sent: ${error.message}`);
+    }
   }
 
   _onResponse(packed) {
@@ -892,7 +913,7 @@ export class Link extends Emitter {
 
   async _ping(now) {
     this._lastPing = now;
-    await this._sendPlain(Context.KEEPALIVE, Uint8Array.of(0xff));
+    await this._sendPlain(Context.KEEPALIVE, Uint8Array.of(0xff), { quiet: true });
   }
 
   // ---- the end ------------------------------------------------------------
