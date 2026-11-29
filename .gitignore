@@ -2,6 +2,13 @@
 var/
 *.sqlite
 *.log
+error_log
+
+# A running rnsd's storage: identities (private keys), ratchets, caches,
+# tables. An rnsd config dir used for testing keeps it next to its config;
+# none of it belongs in the repository.
+python/**/storage/
+python/bridge-conf/
 
 # Local configuration overrides
 config.local.toml
@@ -15,8 +22,9 @@ __pycache__/
 .venv/
 *.egg-info/
 
-# OS
+# OS and editor copies
 .DS_Store
+*.bak
 Thumbs.db
 
 # IDE
