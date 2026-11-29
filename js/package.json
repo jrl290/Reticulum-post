@@ -5,6 +5,8 @@
   "license": "MIT",
   "description": "The browser's Reticulum library of Reticulum-post: ES modules on WebCrypto, no build step.",
   "scripts": {
-    "test": "node --test --test-force-exit --test-timeout=120000 test/*.test.js"
+    "test": "node --test --test-force-exit --test-timeout=120000 test/*.test.js",
+    "e2e": "node test/e2e/run.js",
+    "e2e:browser": "node test/e2e/run.js --browser"
   }
 }

@@ -39,6 +39,37 @@ From the web client Retichat-js, branch `main` at
 - Listings of the names of the files in the repository's top folder, in
   `lib/` and in `node_modules/` (names only). No test file was opened.
 
+From this repository after `one-repo` at `58e1fa2` was merged into
+`browser-js` (2026-11-29), for the browser's side of the POST protocol and
+the end-to-end run:
+
+- `spec/POST.md`, in full; `js/README.md`; the change to §5.6 of the
+  description.
+- `README.md` (the quick start and requirements); `php/config.php`;
+  `php/src/config.template.toml`; the parts of `php/src/index.php` that
+  find and load the configuration; `php/tests/stubs/node_process.php`'s
+  `startNodeProcess` and a part of `php/tests/empty_poll_shortcut_test.php`
+  (how the PHP tests start a node under `php -S`); the names of a few
+  functions of `php/src/lib/request_http_api_helper_trait.php` (how the node
+  logs).
+- `php/tests/vectors/registration_vectors.json` (the browser's signed
+  registration and session token vectors, which the tests check).
+- `python/README.md`, `python/config`, `python/check_postinterface_152.py`
+  (run against a local `php -S` node only), and the first 185 lines of
+  `python/RNS/Interfaces/PostInterface.py` with the list of its methods and
+  configuration keys. The copy of `PostInterface.py` installed in `.venv`
+  was compared with ours byte for byte (they are the same file); it was not
+  read otherwise.
+
+From Retichat-js `main` at `f550fcee9ade30c31cce7a238c322749115e2323`, again:
+`lib/rns/interfaces/post_interface.js` in full (our own code, which
+`post/post_interface.js` moves onto this library's types).
+
+On the web, for which browsers have X25519 and Ed25519 in WebCrypto: search
+results summarising the Chrome 133 and 137 release notes, the blink-dev
+intents to ship, Igalia's write-up of the secure curves, caniuse, Mozilla bug
+1904836 and WebKit bug 289693. None of these is a Reticulum implementation.
+
 From the workspace:
 
 - `DESIGN_PRINCIPLES.md` (modified 2026-11-23 17:26; SHA-256 begins
@@ -52,8 +83,10 @@ and SP 800-38A (AES-CBC), RFC 8410 (the PKCS#8 form WebCrypto imports keys
 in), the W3C Web Cryptography API, and the msgpack specification.
 
 Stock RNS 1.5.2 and LXMF 1.1.1 in the workspace's `.venv` were used only as
-packages: their version and licence metadata (`pip show`), and the names of
-their command-line tools. Their source was not opened.
+packages: their version and licence metadata (`pip show`), the names of
+their command-line tools, `rnsd --help`, and RNS's public API as its manual
+documents it, written from memory in `test/e2e/peer.py`. Neither their
+source nor the manual was opened.
 
 ## Not read
 
@@ -67,4 +100,8 @@ of Retichat-js `lib/rns/` or `lib/shims/`, or its tests.
 
 None. The library uses the browser's WebCrypto API and nothing else. The
 tests use Node's built-in modules (`node:test`, `node:assert`, `node:fs`,
-`node:path`, `node:url`). See `THIRD_PARTY_NOTICES.md`.
+`node:path`, `node:url`, `node:child_process`, `node:http`, `node:net`,
+`node:os`, `node:readline`). The end-to-end run uses stock RNS 1.5.2
+(`rnsd`, and `test/e2e/peer.py`, written against RNS's public API), PHP and
+this repository's `php/` and `PostInterface.py`. See
+`THIRD_PARTY_NOTICES.md`.

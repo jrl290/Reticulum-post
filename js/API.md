@@ -217,3 +217,76 @@ bytes are not valid UTF-8 reads as `''` (§2.5).
 
 `systemClock` and `VirtualClock` (for tests: `now()`, `after()`, `set(t)`,
 `nextDue()`, `fireDue()`).
+
+## PostInterface
+
+`post/post_interface.js`: the browser's one interface, the POST protocol
+of `spec/POST.md` (§14 holds the client's rules it follows).
+
+```js
+import { PostInterface } from './post/post_interface.js';
+
+const iface = new PostInterface({ url: 'https://retichat.com/reticulum', identity: me });
+endpoint.attach(iface);       // the stack's packets go through it from now on
+iface.on('up', () => { /* online */ });
+iface.on('stopped', (sentence) => { /* show it; only a reload reconnects */ });
+iface.start();                // challenge, signed registration, exchanges
+```
+
+| Option | Default | What it is |
+|---|---|---|
+| `url` | | the node's URL |
+| `identity` | | the `Identity` that registers, with its private key; the same identity whose destinations the page announces (spec §15) |
+| `name` | `'Retichat Web'` | |
+| `mode` | 1 | a Reticulum interface mode; a transit mode (3, 5, 6) is refused |
+| `clock`, `log` | as for `Endpoint` | |
+| `fetch` | the global `fetch` | |
+| `page` | `window` | whose `pagehide`, `pageshow`, `online` and `visibilitychange` it follows; null under Node |
+| `beacon` | `navigator.sendBeacon` | the goodbye's carrier; without it, a `fetch` with `keepalive` |
+
+| Member | What it does |
+|---|---|
+| `start()` | Registers (signed; the legacy way only when the challenge is `404`), then exchanges: at once while there is work, at most 16 in a row, otherwise every `idle_exchange_interval_ms`. Never rejects. |
+| `check(reason)` | Exchanges now; an exchange in flight is aborted and its packets reported lost, marked abandoned. The page events call it. |
+| `goodbye()` | The goodbye of spec §7. `pagehide` calls it. |
+| `disconnect()` | Sends what is queued, then the goodbye; gives `lastSend`, a promise. |
+| `block(reason)` | Stops for good, sending nothing more (a page whose policy blocks the node). |
+| `isRegistered`, `isUp`, `isDown`, `stoppedReason`, `interfaceId` | |
+
+Events: `registered`; `up`; `down` (reason), once per run of failures;
+`stopped` (a sentence for a person, spec §14 "Stops"), once; `lost` (`{
+hashes, abandoned, unsent, reason }`), as also reported to the endpoint.
+
+Where spec §14 says a packet is "refused when it is queued, and reported
+lost" (one longer than the node takes, or any packet while the interface is
+down or stopped), this interface throws from `send()`: the stack's send then
+fails at once with `too-long` or `no-interface`, and nothing of it was sent.
+Packets an exchange was carrying when it failed are reported lost as the
+spec says.
+
+## Browsers
+
+The library needs WebCrypto with **X25519 and Ed25519**, and a secure
+context (HTTPS, or `http://127.0.0.1` or `localhost`). The oldest versions
+that have both, from the vendors' release notes and caniuse:
+
+| Browser | Oldest version | Since |
+|---|---|---|
+| Chrome, Edge | 137 (X25519 from 133) | May 2025 |
+| Firefox | 130 | September 2024 |
+| Safari, iOS Safari | 17.0 | September 2023 |
+
+Checked here: the end-to-end scenario (`test/e2e/run.js --browser`) passes
+in Chromium 156, the browser of the Claude desktop app. Not checked here:
+Firefox, Safari, mobile browsers. X25519 public keys are worked out with
+`deriveBits` against the base point rather than read from a JWK export,
+which WebKit has been seen to get wrong for X25519 (bugs.webkit.org 289693);
+Ed25519 public keys come from a JWK export of the private key.
+
+## Tests
+
+| Command (in `js/`) | What it runs |
+|---|---|
+| `npm test` | the vectors, the behaviour tests and the POST tests, under Node |
+| `npm run e2e` | the end-to-end run: a local PHP node (`php -S`, SQLite), stock `rnsd` 1.5.2 with `PostInterface`, and a stock RNS peer, each in its own folder; `E2E_DIR`, `RETICULUM_VENV`, `PHP_BINARY` set where they are |
+| `npm run e2e:browser` | the same, with the scenario in a browser page whose address it prints |

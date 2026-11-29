@@ -101,6 +101,16 @@ once when later than 5 seconds? And §1 "LoRa connections" holds a slow route
 library take that into account, or leave it to the application? *For now:
 the three extra watches are there, log only, and know nothing of LoRa.*
 
+## The POST side (spec/POST.md)
+
+**Q15. "Refused when it is queued, and reported lost" (§14).** For a packet
+longer than the node takes, and for packets sent while the interface is
+down or stopped, this library's interface throws from its `send()`: the
+stack's send fails at once and the caller knows nothing of it left. The old
+client reported such packets lost afterwards, with `unsent`. Is a failure at
+once what §14 means? *For now: it throws; packets of an exchange that failed
+are reported lost as §14 says.*
+
 ## Open with James
 
 **Compressed Resources.** Whether the browser should unpack bzip2. Until he

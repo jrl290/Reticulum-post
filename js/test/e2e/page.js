@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 James LaFarge
+//
+// The browser's side of `run.js --browser`: the same scenario, in this page,
+// with the peer reached through the harness that started it.
+
+import { runScenario } from './scenario.js';
+
+const logEl = document.getElementById('log');
+const resultEl = document.getElementById('result');
+const post = (path, body) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+function say(line) {
+  logEl.textContent += line + '\n';
+  post('/e2e/say', { line }).catch(() => {});
+}
+
+/** The peer's events, read from the harness in order and consumed here. */
+class PagePeer {
+  constructor() {
+    this.events = [];
+    this.read = 0;
+    this.waiters = [];
+    this._poll();
+  }
+
+  async _poll() {
+    for (;;) {
+      try {
+        const fresh = await (await fetch(`/e2e/events?from=${this.read}`)).json();
+        this.read += fresh.length;
+        this.events.push(...fresh);
+        this._wake();
+      } catch {
+        // the harness may be gone at the end
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+
+  _wake() {
+    for (const w of [...this.waiters]) {
+      const i = this.events.findIndex((e) => e.event === w.name && w.where(e));
+      if (i >= 0) {
+        const [event] = this.events.splice(i, 1);
+        this.waiters.splice(this.waiters.indexOf(w), 1);
+        clearTimeout(w.timer);
+        w.resolve(event);
+      }
+    }
+  }
+
+  async command(obj) {
+    await post('/e2e/command', obj);
+  }
+
+  next(name, { where = () => true, seconds = 30 } = {}) {
+    return new Promise((resolve, reject) => {
+      const w = { name, where, resolve };
+      w.timer = setTimeout(() => {
+        this.waiters.splice(this.waiters.indexOf(w), 1);
+        reject(new Error(`the peer said no "${name}" within ${seconds} s`));
+      }, seconds * 1000);
+      this.waiters.push(w);
+      this._wake();
+    });
+  }
+}
+
+async function cryptoSupport() {
+  const out = [];
+  for (const name of ['X25519', 'Ed25519']) {
+    try {
+      await crypto.subtle.generateKey({ name }, true, name === 'X25519' ? ['deriveBits'] : ['sign', 'verify']);
+      out.push(`${name} yes`);
+    } catch (error) {
+      out.push(`${name} no (${error.name})`);
+    }
+  }
+  return out.join(', ');
+}
+
+(async () => {
+  say(`user agent: ${navigator.userAgent}`);
+  say(`WebCrypto: ${await cryptoSupport()}; secure context ${window.isSecureContext}`);
+  const { node } = await (await fetch('/e2e/config')).json();
+  say(`PHP node: ${node}`);
+  let outcome;
+  try {
+    outcome = await runScenario({ url: node, peer: new PagePeer(), say });
+    const passed = outcome.results.filter((r) => r.ok).length;
+    resultEl.textContent = `PASSED: ${passed} of ${outcome.results.length} checks; ${outcome.violations.length} §1 line(s)`;
+  } catch (error) {
+    outcome = { error: error.message };
+    resultEl.textContent = `FAILED: ${error.message}`;
+  }
+  outcome.userAgent = navigator.userAgent;
+  await post('/e2e/result', outcome);
+})();

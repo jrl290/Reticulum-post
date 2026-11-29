@@ -15,6 +15,8 @@ const subtle = globalThis.crypto.subtle;
 // imports X25519 and Ed25519 private keys only in a container.
 const PKCS8_X25519 = new Uint8Array([0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6e, 0x04, 0x22, 0x04, 0x20]);
 const PKCS8_ED25519 = new Uint8Array([0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20]);
+/** The X25519 base point, u = 9 (RFC 7748 §4.1), little-endian. */
+const X25519_BASE_POINT = Uint8Array.from({ length: 32 }, (_, i) => (i === 0 ? 9 : 0));
 
 /** `n` bytes from the browser's cryptographic generator (§2.6). */
 export function systemRandom(n) {
@@ -55,11 +57,19 @@ export class X25519Pair {
     this.cryptoKey = cryptoKey;
   }
 
-  /** The pair for a 32-byte private key; X25519 clamps it itself (§2.2). */
+  /**
+   * The pair for a 32-byte private key; X25519 clamps it itself (§2.2). The
+   * public key is X25519 of the private key and the base point (RFC 7748
+   * §6.1), worked out with WebCrypto's own deriveBits rather than read from a
+   * JWK export, which WebKit has been seen to get wrong for X25519
+   * (bugs.webkit.org 289693).
+   */
   static async fromPrivate(privateKey) {
     if (!(privateKey instanceof Uint8Array) || privateKey.length !== 32) throw new TypeError('an X25519 private key is 32 bytes');
-    const cryptoKey = await subtle.importKey('pkcs8', concat(PKCS8_X25519, privateKey), { name: 'X25519' }, true, ['deriveBits']);
-    return new X25519Pair(privateKey.slice(), await publicFromPrivate(cryptoKey), cryptoKey);
+    const cryptoKey = await subtle.importKey('pkcs8', concat(PKCS8_X25519, privateKey), { name: 'X25519' }, false, ['deriveBits']);
+    const base = await subtle.importKey('raw', X25519_BASE_POINT, { name: 'X25519' }, false, []);
+    const publicKey = new Uint8Array(await subtle.deriveBits({ name: 'X25519', public: base }, cryptoKey, 256));
+    return new X25519Pair(privateKey.slice(), publicKey, cryptoKey);
   }
 
   /** The 32-byte shared secret with `peerPublic`, or null when none can be agreed. */
