@@ -1,0 +1,219 @@
+# The browser's Reticulum library: API
+
+ES modules that run unchanged in a browser (WebCrypto, no build step) and
+under Node for tests. Import from `reticulum/index.js`. Section numbers (§)
+are those of `RETICULUM_BEHAVIOUR.md`.
+
+```js
+import { Endpoint, Identity } from './reticulum/index.js';
+
+const endpoint = new Endpoint();          // the browser's stack
+endpoint.attach(postInterface);           // its one interface: the PHP node
+
+const me = await Identity.create();       // or Identity.fromPrivateKey(stored)
+const inbox = await endpoint.addDestination(me, 'lxmf.delivery', {
+  ratchets: ratchetStore,                 // { load(), save(bytes) }
+  acceptLinks: true,
+});
+inbox.on('packet', (p) => { /* p.plaintext, p.prove() */ });
+inbox.on('link', (link) => { /* a link someone opened to us is up */ });
+await inbox.announce(appData);
+
+endpoint.on('announce', (a) => { /* a.destinationHash, a.appData, a.hops */ });
+await endpoint.requestPath(someHash);     // the answer comes as an announce
+
+const link = endpoint.openLink(someHash);  // returns at once
+await link.established;                    // or link.on('up' | 'closed')
+const { data } = await link.request('/some/path', payload).response;
+await link.close();
+```
+
+## How it behaves
+
+- **One thing at a time, in order.** Every change of state runs in one queue
+  per endpoint, in arrival order: packets received, calls from the
+  application, and timers (DESIGN_PRINCIPLES §5). So packets reach the
+  interface in the order the application sent them. Methods that change
+  state return promises that settle when their step has run.
+- **Nothing waits on the application.** Events are delivered to listeners,
+  which are never awaited. Request handlers and Resource judges run outside
+  the queue and may call back into the library.
+- **Outcomes come from events.** Opening a link returns the Link at once;
+  `established`, `up` and `closed` give the outcome (DESIGN_PRINCIPLES §7).
+  Waits in the library are ceilings from the description, not expectations.
+- **§1 watches log; they decide nothing.** A response that begins more than
+  5 s after its request was delivered (§9.3) and a Resource silent for more
+  than 5 s (§10.10) are logged as `DESIGN_PRINCIPLES §1 violation: ...`.
+  So are a link that comes up, a path request answered and a packet proved
+  more than 5 s after the send (see QUESTIONS.md, Q14).
+- **Failures** are `ReticulumError`s with a `code`: `closed`, `not-up`,
+  `too-long`, `unknown-destination`, `no-interface`, `timeout`, `lost`,
+  `refused`, `too-large`, `cancelled`, `rejected`, `corrupt`, `invalid`,
+  `failed`.
+- **Bytes** are `Uint8Array` everywhere; hashes in maps and reports are
+  lowercase hex.
+
+## Endpoint
+
+`new Endpoint({ clock, random, log, decompress })`, all optional:
+
+| Option | Default | What it is |
+|---|---|---|
+| `clock` | `systemClock` | `{ now() /* seconds */, after(seconds, fn) /* → { cancel() } */ }` |
+| `random` | `systemRandom` | `(n) => Uint8Array` of `n` bytes from `crypto.getRandomValues` |
+| `log` | `consoleLog('info')` | `(level, message, details) => void`; levels `debug`, `info`, `warn`, `error` |
+| `decompress` | `null` | `null` refuses compressed Resources (today's web client); otherwise `async (bytes, limit) => Uint8Array` |
+
+| Member | Gives | What it does |
+|---|---|---|
+| `attach(iface)` | | Attaches the one interface (below). |
+| `addDestination(identity, name, options)` | `Promise<OwnDestination>` | One of our own single destinations (§4). `name` is `'app.aspect'` or `['app', 'aspect']`. |
+| `ownDestination(hash)` | `OwnDestination \| null` | |
+| `known(hash)` | `KnownDestination \| null` | What announces (or `remember`) taught us. |
+| `remember({ publicKey, name \| nameHash, destinationHash?, appData?, hops?, ratchet?, ratchetReceivedAt? })` | `Promise<KnownDestination>` | Restores a contact the application keeps (§11). Checks the hash; refuses a different key for a known address. |
+| `forget(hash)` | | |
+| `send(destinationHash, plaintext)` | `Promise<SentPacket>` | A packet to someone else's single destination, encrypted to its newest ratchet younger than 30 days, or its identity (§7.1). At most 383 bytes. |
+| `requestPath(destinationHash)` | `Promise` | A path request (§6.4). |
+| `openLink(destinationHash, options)` | `Link` | Opens a link (§8.1); throws `unknown-destination` when no key is known. `options`: `resources`, `maxRequestSize`, `proveLinkPackets`, as for own destinations, for this end. |
+| `link(id)` | `Link \| null` | |
+| `idle()` | `Promise` | Settles once nothing is queued (tests). |
+
+Event `announce`, for each accepted announce (§6.3): `{ destinationHash,
+identity, publicKey, nameHash, appData, hops, ratchet, emittedAt,
+pathResponse, known }`. An announce of one of our own destinations is
+ignored.
+
+### The interface
+
+`attach(iface)` calls `iface.connect(sink)`. The interface then:
+
+- takes packets with `iface.send(raw, hashHex)`, in the order given, and
+  throws when it cannot take one (the send then fails at once);
+- calls `sink.receive(raw)` for each packet received;
+- calls `sink.lost({ hashes, abandoned, unsent })` for packets it took that
+  will never leave (§5.7), with their full hashes in hex; `abandoned` when the
+  exchange was given up and the node may have taken them;
+- calls `sink.carried(hashes)` for packets its node has taken (they can no
+  longer be lost).
+
+## Identity
+
+| Member | What it is |
+|---|---|
+| `Identity.create(random?)` | A new identity of our own. |
+| `Identity.fromPrivateKey(bytes64)` | Ours, from its stored private key (X25519 private key, then Ed25519 seed). |
+| `Identity.fromPublicKey(bytes64)` | Someone else's. |
+| `publicKey`, `hash`, `hashHex`, `privateKey`, `canSign` | §3.1 |
+| `sign(message)`, `verify(message, signature)` | §3.4 |
+| `encrypt(plaintext, { ratchet?, random? })` | §3.2 |
+| `decrypt(ciphertext, { ratchets?, enforceRatchets? })` | §3.3; gives `{ plaintext, ratchet }` or null |
+| `publicOnly()`, `sameAs(other)` | |
+
+## OwnDestination
+
+Options of `addDestination`:
+
+| Option | Default | What it is |
+|---|---|---|
+| `ratchets` | none | The ratchet store (§4.3): `{ load(): Promise<Uint8Array \| null>, save(bytes): Promise<void> }`. A store that cannot be read or does not check out is refused, left as it is, and the destination goes on without ratchets. The bytes are a msgpack map of `keys` (the msgpack list of private keys, newest first) and `signature` (the identity's signature of those bytes). |
+| `enforceRatchets` | false | Decrypts with ratchets only (§3.3). |
+| `acceptLinks` | false | Answers link requests (§8.1). |
+| `resources` | `'none'` | Ordinary Resources on links it accepts: `'none'`, `'all'`, or `(offer) => boolean \| Promise<boolean>` with `offer = { size, hash, segments, flags, link }` (§10.9). |
+| `maxRequestSize` | Infinity | The largest packed request it takes (§9.1). |
+| `proveLinkPackets` | false | Proves every ordinary data packet on links it accepts (§8.5). |
+
+| Member | What it does |
+|---|---|
+| `announce(appData = null)` | Rotates ratchets when due, signs and sends the announce (§6.2). Gives the bytes sent. |
+| `handle(path, handler, { allow })` | Answers requests for `path` on links it accepts (below). `handler` null removes it. |
+| `remove()` | Takes it out of the table. |
+| `identity`, `name`, `nameHash`, `hash`, `hashHex`, `ratchetKeys` | |
+
+Events: `packet` (a `ReceivedPacket`: `plaintext`, `hash`, `hops`,
+`ratchetId`, `raw`, `prove()`), and `link` (a `Link` someone opened to it,
+once up). Our destinations prove nothing by themselves (§7.2).
+
+## KnownDestination
+
+`hash`, `hashHex`, `identity`, `nameHash`, `appData`, `hops` (of the
+announce that brought the key, or null), `ratchet` (`{ publicKey,
+receivedAt }` or null), `lastAnnounceAt`, `currentRatchet(now)`, and
+`export()`, which gives what `remember()` takes.
+
+## SentPacket
+
+`hash` (full), `truncatedHash`, `state` (`sent`, `proved`, `lost`,
+`forgotten`), `proved` (a promise), `forget()` (stop waiting; how long to
+wait is the application's choice, §7.4). Events `proved`, `lost`.
+
+## Link
+
+| Member | What it is |
+|---|---|
+| `role` | `'initiator'` or `'responder'` |
+| `state` | `pending` (initiator), `handshake` (responder), `active`, `stale`, `closed` |
+| `id`, `idHex`, `rtt`, `mdu` (431), `hops`, `keepalive`, `staleTime`, `cameUpAt`, `closeReason` | |
+| `remote` | the initiator's `KnownDestination` |
+| `destination` | the responder's `OwnDestination` |
+| `remoteIdentity` | the destination's identity at an initiator; at a responder, the one the initiator identified as, or null |
+| `established` | settles when the link is up, or fails when it closes first |
+| `send(data, { expectProof })` | Data on the link, at most 431 bytes (§8.4); gives a `SentLinkPacket` whose `proved` settles on a valid proof when `expectProof` is set (§8.5). Fails at once on a closed link. |
+| `identify(identity)` | The initiator says who it is (§8.6). |
+| `request(path, data, options)` | Gives a `PendingRequest` at once (below). |
+| `handle(path, handler, { allow })` | Answers requests the other end sends on this link (for the initiator's end, §9). |
+| `sendResource(data)` | Gives an `OutgoingResource` at once; at most 1,048,575 bytes (§10.8). |
+| `resources` | What this end takes of ordinary Resources (as for own destinations). |
+| `close()` | Closes the link (§8.8); a pending one sends nothing. |
+
+Events: `up`, `closed` (`{ code, reason }`), `stale`, `active`, `data` (a
+`LinkPacket`: `data`, `hash`, `prove()`), `identified` (an `Identity`),
+`resource` (an `IncomingTransfer` the end has taken).
+
+A request handler gets `{ path, data, raw, requestId, requestedAt, link,
+remoteIdentity }` (`raw` is the data's own msgpack bytes) and gives the
+response's data (any value msgpack takes; `null` sends nil), or `undefined`
+to send nothing. `allow(remoteIdentity, link)`, when given, must give true.
+A response too long for a packet goes as a Resource (§9.2).
+
+## PendingRequest
+
+Options of `link.request(path, data, options)`:
+
+| Option | Default | What it is |
+|---|---|---|
+| `timeout` | 6 round trips + 11.25 s | The wait for the response to begin (§9.3). |
+| `maxResponseSize` | Infinity | A larger response is refused and the request fails `too-large`. |
+| `failOnLost` | true | Our rule: a request packet reported lost fails at once (`lost`). |
+| `watch` | true | The §1 watch on the response beginning. |
+
+`response` settles with `{ data, raw, request }` or fails with
+`timeout`, `lost`, `closed`, `not-up`, `too-large`, `refused` or `failed`.
+Also `id`, `idHex`, `path`, `state`, `sentAs` (`packet` or `resource`),
+`wait`, `upload` (the `OutgoingResource` of a request sent as one). Events
+`answered`, `failed`.
+
+## Resources
+
+`OutgoingResource`: `hash`, `hashHex`, `size`, `state`, `partsSent`, `done`
+(settles when proved; fails `cancelled`, `rejected`, `timeout`, `closed`),
+`cancel()`. Events `progress` (`{ sent, total }` parts), `complete`,
+`failed`.
+
+`IncomingTransfer` (one Resource, or the segments of a split one put
+together): `kind` (`data`, `request`, `response`), `size`, `segments`,
+`received`, `state`, `done` (settles with the data). Events `progress`
+(`{ received, size }` bytes), `complete`, `failed`.
+
+## msgpack
+
+`msgpack.encode(value)`, `msgpack.decode(bytes, { wrapFloats })`,
+`msgpack.decodeAt(bytes, offset)`. `Uint8Array` is bin and strings are str;
+whole numbers take their smallest form; `msgpack.float64(x)` writes float64
+even for a whole number; `msgpack.raw(bytes)` places bytes that are already
+msgpack; maps keep insertion order; maps read back as `Map`. A str whose
+bytes are not valid UTF-8 reads as `''` (§2.5).
+
+## Clocks
+
+`systemClock` and `VirtualClock` (for tests: `now()`, `after()`, `set(t)`,
+`nextDue()`, `fireDue()`).
