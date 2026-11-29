@@ -325,9 +325,12 @@ test("a link's close says whether this end closed it: its own close(), the other
   const seen = [];
   p.bobLink.on('closed', (c) => seen.push(['bob', c.code, c.byThisEnd]));
   p.aliceLink.on('closed', (c) => seen.push(['alice', c.code, c.byThisEnd]));
+  assert.deepEqual(p.alice.endpoint.links(), [p.aliceLink]);
+  assert.deepEqual(p.bob.endpoint.links(), [p.bobLink]);
   await p.aliceLink.close();
   await advance(p.clock, 1, ...p.all);
   assert.deepEqual(seen, [['alice', 'closed', true], ['bob', 'closed', false]]);
+  assert.deepEqual(p.alice.endpoint.links(), []);
   assert.deepEqual(p.aliceLink.closeReason, { code: 'closed', reason: 'closed by this end', byThisEnd: true });
   assert.equal(p.bobLink.closeReason.byThisEnd, false);
 });

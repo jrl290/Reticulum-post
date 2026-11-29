@@ -80,6 +80,7 @@ await link.close();
 | `requestPath(destinationHash)` | `Promise` | A path request (§6.4). |
 | `openLink(destinationHash, options)` | `Link` | Opens a link (§8.1); throws `unknown-destination` when no key is known. `options`: `resources`, `maxRequestSize`, `proveLinkPackets`, as for own destinations, for this end. |
 | `link(id)` | `Link \| null` | |
+| `links()` | `Link[]` | Every link held now, opened here or accepted. |
 | `idle()` | `Promise` | Settles once nothing is queued (tests). |
 | `setConnectionRoundTrip(seconds)` | | §2.7: the round trip of the link to the RFed node, each time it comes up; `fastConnection` is then true for 1 s or less. |
 | `fastConnection`, `connectionRoundTrip` | | |
