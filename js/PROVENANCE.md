@@ -87,6 +87,20 @@ From Retichat-js `main` at `f550fcee9ade30c31cce7a238c322749115e2323`, again:
 `lib/rns/interfaces/post_interface.js` in full (our own code, which
 `post/post_interface.js` moves onto this library's types).
 
+For the curve library (branch `js-curve-library`, 2026-11-30): the change to
+`js/RETICULUM_BEHAVIOUR.md` §2.2 on `js-behaviour-curves` (5c0063e), read as
+a diff, and Retichat-js `LXMF_BEHAVIOUR.md` §11 at `ca92d2a` (lxmf-description).
+@noble/curves 1.9.7 and 2.2.0 and @noble/hashes 1.8.0 and 2.2.0 were taken
+from this Mac's npm cache (`npm pack <tarball URL> --offline`; nothing was
+downloaded), each unpacked into a folder of its own. Of them were read: their
+`package.json`, the Security section of each @noble/curves README (the
+audits), the import lines of the modules `ed25519.js` needs, and, in 1.9.7,
+`abstract/edwards.js`'s `verify` and `abstract/montgomery.js`'s `scalarMult`
+(how they check signatures and refuse an all-zero secret). Neither is a
+Reticulum or LXMF implementation. The known answers in `crypto.js` are those
+of RFC 7748 §6.1 and RFC 8032 §7.1 (TEST 1), written from memory of them; the
+tests check them against Node's WebCrypto.
+
 On the web, for which browsers have X25519 and Ed25519 in WebCrypto: search
 results summarising the Chrome 133 and 137 release notes, the blink-dev
 intents to ship, Igalia's write-up of the secure curves, caniuse, Mozilla bug
@@ -120,10 +134,13 @@ of Retichat-js `lib/rns/` or `lib/shims/`, or its tests.
 
 ## Libraries
 
-None. The library uses the browser's WebCrypto API and nothing else. The
-tests use Node's built-in modules (`node:test`, `node:assert`, `node:fs`,
-`node:path`, `node:url`, `node:child_process`, `node:http`, `node:net`,
-`node:os`, `node:readline`). The end-to-end run uses stock RNS 1.5.2
+@noble/curves 1.9.7 and @noble/hashes 1.8.0 (MIT, Paul Miller), in
+`reticulum/vendor/`, for a curve the browser's WebCrypto lacks (§2.2); see
+`THIRD_PARTY_NOTICES.md`. Otherwise the library uses the browser's WebCrypto
+API and nothing else. The tests use Node's built-in modules (`node:test`,
+`node:assert`, `node:fs`, `node:path`, `node:url`, `node:child_process`,
+`node:http`, `node:net`, `node:os`, `node:readline`, `node:crypto`,
+`node:module`). The end-to-end run uses stock RNS 1.5.2
 (`rnsd`, and `test/e2e/peer.py`, written against RNS's public API), PHP and
 this repository's `php/` and `PostInterface.py`. See
 `THIRD_PARTY_NOTICES.md`.

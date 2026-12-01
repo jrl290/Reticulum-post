@@ -53,7 +53,7 @@ await link.close();
 - **Failures** are `ReticulumError`s with a `code`: `closed`, `not-up`,
   `too-long`, `unknown-destination`, `no-interface`, `timeout`, `lost`,
   `refused`, `too-large`, `cancelled`, `rejected`, `corrupt`, `invalid`,
-  `failed`.
+  `failed`, `no-curves`.
 - **Bytes** are `Uint8Array` everywhere; hashes in maps and reports are
   lowercase hex.
 
@@ -115,6 +115,13 @@ ignored.
 | `encrypt(plaintext, { ratchet?, random? })` | §3.2 |
 | `decrypt(ciphertext, { ratchets?, enforceRatchets? })` | §3.3; gives `{ plaintext, ratchet }` or null |
 | `publicOnly()`, `sameAs(other)` | |
+
+The curves an identity, a link and a ratchet use come from WebCrypto, or
+from the library in `reticulum/vendor/` where WebCrypto lacks one (§2.2):
+
+| Member | What it is |
+|---|---|
+| `curves()` | Works out once where X25519 and Ed25519 come from, and resolves to `{ x25519, ed25519 }`, each `'webcrypto'` or `'library'`. WebCrypto's curve is used when it gives RFC 7748's and RFC 8032's known answers (§6.1 and §7.1, TEST 1); otherwise @noble/curves is imported from `vendor/`, beside the library, and must give them too. Rejects with `no-curves`, saying which curve is missing and why the library could not be used, when it is needed and cannot be loaded; the next call tries again. Every key operation waits for it and fails the same way, so an application calls it first only to learn the outcome before it reads or writes anything. |
 
 ## OwnDestination
 
@@ -300,9 +307,14 @@ when the interface is disconnected or stopped (marked `unsent`).
 
 ## Browsers
 
-The library needs WebCrypto with **X25519 and Ed25519**, and a secure
-context (HTTPS, or `http://127.0.0.1` or `localhost`). The oldest versions
-that have both, from the vendors' release notes and caniuse:
+The library needs WebCrypto, for SHA-256, HMAC, HKDF and AES-CBC, and a
+secure context (HTTPS, or `http://127.0.0.1` or `localhost`). It takes X25519
+and Ed25519 from WebCrypto where the browser has them; where it lacks either,
+it imports @noble/curves 1.9.7 from `reticulum/vendor/` (§2.2, `curves()`),
+so `vendor/` is served with the rest of the library, under the same
+`script-src 'self'`. Those files are 150 KB, about 50 KB compressed, and a
+browser that has both curves never fetches them. The oldest versions that
+have both curves in WebCrypto, from the vendors' release notes and caniuse:
 
 | Browser | Oldest version | Since |
 |---|---|---|
@@ -312,7 +324,9 @@ that have both, from the vendors' release notes and caniuse:
 
 Checked here: the end-to-end scenario (`test/e2e/run.js --browser`) passes
 in Chromium 156, the browser of the Claude desktop app. Not checked here:
-Firefox, Safari, mobile browsers. X25519 public keys are worked out with
+Firefox, Safari, mobile browsers. On the library, Node's tests run every
+vector, the behaviour tests and the POST tests with WebCrypto made to refuse
+both curves, and the vectors with it refusing each one alone. X25519 public keys are worked out with
 `deriveBits` against the base point rather than read from a JWK export,
 which WebKit has been seen to get wrong for X25519 (bugs.webkit.org 289693);
 Ed25519 public keys come from a JWK export of the private key.
