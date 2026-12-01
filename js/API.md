@@ -201,6 +201,17 @@ Also `id`, `idHex`, `path`, `state`, `sentAs` (`packet` or `resource`),
 starts), `answered`, `failed`. A `lost` failure carries `unsent`: true when
 the packet never left the device (the interface's report, §5.7).
 
+While it waits, every packet that arrives on its link is noted: `arrivals`
+(the first 16, each its kind and size) and `arrivalCount`, said by
+`arrivalsSaid()`. A `timeout` failure carries `waitSaid`: whether the
+request packet was taken by the interface's node (`sink.carried`, then
+`carriedAt`) and when, what arrived on the link, and how many other packets
+reached the endpoint meanwhile; the same is logged as a warning beside it,
+and the error's own message stays short. Each Resource advertisement that
+arrives while a request waits is logged with what became of it, once per
+Resource; a response or advertisement for a request no longer waiting is
+logged with that request's path, how it ended and how long before.
+
 ## Resources
 
 `OutgoingResource`: `hash`, `hashHex`, `size`, `state`, `partsSent`, `done`
