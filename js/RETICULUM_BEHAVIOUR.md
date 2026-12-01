@@ -73,6 +73,10 @@ Every hash is SHA-256. Reticulum uses it whole or cut short:
 - **Signatures** are Ed25519 (RFC 8032). The private key is a 32-byte seed,
   the public key 32 bytes, a signature 64 bytes. Signing is deterministic, so
   a signature in the vectors can be reproduced exactly.
+- **Where they come from.** The browser takes X25519 and Ed25519 from
+  WebCrypto where it has them. Where it lacks either, it uses a small,
+  audited JavaScript implementation of the missing curve, loaded only when
+  needed (Retichat-js `LXMF_BEHAVIOUR.md` §11.2).
 
 ### 2.3 Key derivation
 
