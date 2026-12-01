@@ -26,7 +26,8 @@ test('the library cannot be loaded: curves() and every key operation fail with n
   });
   try {
     await assert.rejects(curves(), (e) => e.code === 'no-curves'
-      && /^this browser's WebCrypto lacks X25519 and Ed25519, and the library for it could not be loaded from \S+\/reticulum\/vendor\/noble-curves\/ed25519\.js: the server answered 404$/.test(e.message));
+      && /^this browser's WebCrypto lacks X25519 and Ed25519, and the library for it could not be loaded from \S+\/reticulum\/vendor\/noble-curves\/ed25519\.js: the server answered 404$/.test(e.message)
+      && e.cause?.message === 'the server answered 404');
     await assert.rejects(Identity.create(), { code: 'no-curves' });
     // A signature is not called bad when there is nothing to check it with.
     await assert.rejects(new Ed25519Public(new Uint8Array(32).fill(9)).verify(new Uint8Array(1), new Uint8Array(64)), { code: 'no-curves' });

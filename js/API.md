@@ -121,7 +121,7 @@ from the library in `reticulum/vendor/` where WebCrypto lacks one (§2.2):
 
 | Member | What it is |
 |---|---|
-| `curves()` | Works out once where X25519 and Ed25519 come from, and resolves to `{ x25519, ed25519 }`, each `'webcrypto'` or `'library'`. WebCrypto's curve is used when it gives RFC 7748's and RFC 8032's known answers (§6.1 and §7.1, TEST 1); otherwise @noble/curves is imported from `vendor/`, beside the library, and must give them too. Rejects with `no-curves`, saying which curve is missing and why the library could not be used, when it is needed and cannot be loaded; the next call tries again. Every key operation waits for it and fails the same way, so an application calls it first only to learn the outcome before it reads or writes anything. |
+| `curves()` | Works out once where X25519 and Ed25519 come from, and resolves to `{ x25519, ed25519 }`, each `'webcrypto'` or `'library'`. WebCrypto's curve is used when it gives RFC 7748's and RFC 8032's known answers (§6.1 and §7.1, TEST 1); otherwise @noble/curves is imported from `vendor/`, beside the library, and must give them too. Rejects with `no-curves`, saying which curve is missing and why the library could not be used (the import's own error as its `cause`), when it is needed and cannot be loaded; the next call tries again. Every key operation waits for it and fails the same way, so an application calls it first only to learn the outcome before it reads or writes anything. |
 
 ## OwnDestination
 
