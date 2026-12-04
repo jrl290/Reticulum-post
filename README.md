@@ -162,12 +162,7 @@ cd ~/public_html/reticulum && php index.php admin-setup <username>
 
 It asks for the password twice without showing it (12 to 72 bytes), and keeps
 only the username and a bcrypt hash, in `~/.reticulum-post/admin.json` (mode
-0600, outside the web root). From this Mac, with the password piped in so it
-is neither shown nor on a command line:
-
-```bash
-read -rs -p 'Password: ' P; echo; printf '%s\n' "$P" | test-harnesses/distro-pipeline/node.sh retichat "cd ~/public_html/reticulum && php index.php admin-setup <username>"; unset P
-```
+0600, outside the web root).
 
 - `admin-setup` again changes the password, signs out every session and lifts
   a sign-in lockout. `php index.php admin-remove` closes the page (404).
@@ -234,12 +229,16 @@ leak too:
   that still leaks.
 
 1. **Read, on both nodes.** Which one has the block, and the "before" state
-   (fingerprints, never tokens):
+   (fingerprints, never tokens). On each node's host:
 
    ```bash
-   N=retichat   # then N=selectiv
-   test-harnesses/distro-pipeline/node.sh $N "awk '/^\[interfaces\]/,0' ~/public_html/reticulum/config.toml | grep -viE 'pass|token|secret'"
-   test-harnesses/distro-pipeline/node.sh sql-$N "SELECT interface_id, name, status, FROM_UNIXTIME(last_seen_at) seen, peer_url, peer_interface_id, LEFT(SHA2(session_token,256),12) sess_fp, LEFT(SHA2(COALESCE(peer_session_token,''),256),12) peer_fp FROM interfaces WHERE peer_url IS NOT NULL"
+   awk '/^\[interfaces\]/,0' ~/public_html/reticulum/config.toml | grep -viE 'pass|token|secret'
+   ```
+
+   and in its database:
+
+   ```sql
+   SELECT interface_id, name, status, FROM_UNIXTIME(last_seen_at) seen, peer_url, peer_interface_id, LEFT(SHA2(session_token,256),12) sess_fp, LEFT(SHA2(COALESCE(peer_session_token,''),256),12) peer_fp FROM interfaces WHERE peer_url IS NOT NULL;
    ```
 
    Each node should hold one row for the other. If either holds two, stop: that
@@ -248,11 +247,15 @@ leak too:
 2. **Rotate, on one initiator.** Prefer retichat.com if it has the block: the
    initiator's row gets a new id, and selectiv's paths to the whole network hang
    off selectiv's row, which keeps its id. `<peer URL>` is that node's row
-   `peer_url` exactly as step 1 printed it.
+   `peer_url` exactly as step 1 printed it. In the initiator's database, then on
+   its host:
+
+   ```sql
+   DELETE FROM interfaces WHERE peer_url = '<peer URL>' AND peer_interface_id IS NOT NULL;
+   ```
 
    ```bash
-   test-harnesses/distro-pipeline/node.sh sql-retichat "DELETE FROM interfaces WHERE peer_url = '<peer URL>' AND peer_interface_id IS NOT NULL"
-   test-harnesses/distro-pipeline/node.sh retichat "cd ~/public_html/reticulum && php index.php initialize"
+   cd ~/public_html/reticulum && php index.php initialize
    ```
 
    Delete, do not mark the row dead: the peer's next exchange authenticates with
