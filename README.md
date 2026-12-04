@@ -37,6 +37,10 @@ cp php/src/config.template.toml php/src/config.toml
 # Point your web server to php/src/
 ```
 
+To run a node on your own computer on SQLite instead, copy
+`php/config.example.php` to `php/config.php` and serve `php/src/` with
+`php -S 127.0.0.1:8080 -t php/src php/src/index.php`.
+
 ### 2. Connect a Python rnsd
 
 Copy `python/RNS/Interfaces/PostInterface.py` into the `interfaces/` folder of
