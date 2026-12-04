@@ -179,8 +179,8 @@ export async function runScenario({ url, peer, say = (line) => console.log(line)
   pass('both links closed, one from each side');
 
   await iface.disconnect();
-  const violations = lines.filter((l) => l.message.startsWith('DESIGN_PRINCIPLES §1'));
-  say(`${violations.length} DESIGN_PRINCIPLES §1 line(s) logged`);
+  const violations = lines.filter((l) => l.message.startsWith('Too slow: '));
+  say(`${violations.length} "Too slow" line(s) logged`);
   for (const v of violations) say(`  ${v.message}`);
   return { results, violations: violations.map((v) => v.message) };
 }

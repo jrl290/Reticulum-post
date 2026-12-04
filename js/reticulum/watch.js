@@ -20,7 +20,7 @@ const JUST_AFTER = 0.001;
 
 function violation(endpoint, message, details) {
   if (!endpoint.fastConnection) return false; // §2.7: no 5-second limit on a slow connection
-  endpoint.log('error', `DESIGN_PRINCIPLES §1 violation: ${message}`, details);
+  endpoint.log('error', `Too slow: ${message}`, details);
   return true;
 }
 

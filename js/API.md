@@ -44,7 +44,7 @@ await link.close();
 - **The 5-second watches log; they decide nothing (§2.7).** A link coming up, a path
   request answered, a packet proved (one whose proof is awaited), a
   request's response beginning, and a transfer moving: each watch logs
-  `DESIGN_PRINCIPLES §1 violation: ...` once, at the moment 5 seconds have
+  `Too slow: ...` once, at the moment 5 seconds have
   passed without what it waits for; exactly 5 s is within the rule. Only on a
   fast connection: the application reports the round trip of its link to its
   RFed node with `setConnectionRoundTrip()` each time that link comes up (1 s
@@ -198,7 +198,7 @@ Options of `link.request(path, data, options)`:
 | `timeout` | 6 round trips + 11.25 s | The wait for the response to begin (§9.3). |
 | `maxResponseSize` | Infinity | A larger response is refused and the request fails `too-large`. |
 | `failOnLost` | true | Our rule: a request packet reported lost fails at once (`lost`). |
-| `watch` | true | The §1 watch on the response beginning. |
+| `watch` | true | The 5-second watch on the response beginning. |
 
 `response` settles with `{ data, raw, request }` or fails with
 `timeout`, `lost`, `closed`, `not-up`, `too-large`, `refused` or `failed`.

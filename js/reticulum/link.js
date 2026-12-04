@@ -495,7 +495,7 @@ export class Link extends Emitter {
    * Sends a request for `path` with `data` (any msgpack value; null for
    * none) and gives a PendingRequest at once (§9). Options: `timeout`
    * (seconds; default 6 round trips plus 11.25 s), `maxResponseSize`
-   * (bytes), `failOnLost` (default true), `watch` (the §1 response watch,
+   * (bytes), `failOnLost` (default true), `watch` (the 5-second response watch,
    * default true).
    */
   request(path, data = null, options = {}) {

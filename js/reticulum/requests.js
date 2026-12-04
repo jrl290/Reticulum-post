@@ -106,7 +106,7 @@ export class PendingRequest extends Emitter {
     return this.timeout ?? defaultRequestWait(this.link.rtt ?? 0);
   }
 
-  // The other end holds the request: the wait starts, and so does the §1
+  // The other end holds the request: the wait starts, and so does the 5-second
   // watch on the response beginning (§9.3).
   _delivered() {
     if (this.done) return;

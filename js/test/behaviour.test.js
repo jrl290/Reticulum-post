@@ -18,7 +18,7 @@ import { ActionWatch, ProgressWatch } from '../reticulum/watch.js';
 import { MemoryStore, ScriptedRandom, VECTORS as V, advance, join2, makeEndpoint, settle, unhex } from './helpers.js';
 
 const T0 = 1790005000;
-const isRuleLine = (line) => line.level === 'error' && line.message.startsWith('DESIGN_PRINCIPLES §1 violation');
+const isRuleLine = (line) => line.level === 'error' && line.message.startsWith('Too slow: ');
 const ruleLines = (side) => side.endpoint.log.lines.filter(isRuleLine);
 
 async function pair({ latency = 0.125, bobOptions = { acceptLinks: true }, hops = 1, decompress = null } = {}) {

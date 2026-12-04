@@ -290,7 +290,7 @@ async function main() {
     return;
   }
   const passed = outcome.results.filter((r) => r.ok).length;
-  console.log(`\nPASSED: ${passed} of ${outcome.results.length} checks${browserMode ? ' in the browser' : ''}; ${outcome.violations.length} §1 line(s)`);
+  console.log(`\nPASSED: ${passed} of ${outcome.results.length} checks${browserMode ? ' in the browser' : ''}; ${outcome.violations.length} "Too slow" line(s)`);
   if (process.env.E2E_KEEP) console.log(`logs: ${work}`);
 }
 

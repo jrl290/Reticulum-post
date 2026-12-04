@@ -89,7 +89,7 @@ async function cryptoSupport() {
   try {
     outcome = await runScenario({ url: node, peer: new PagePeer(), say });
     const passed = outcome.results.filter((r) => r.ok).length;
-    resultEl.textContent = `PASSED: ${passed} of ${outcome.results.length} checks; ${outcome.violations.length} §1 line(s)`;
+    resultEl.textContent = `PASSED: ${passed} of ${outcome.results.length} checks; ${outcome.violations.length} "Too slow" line(s)`;
   } catch (error) {
     outcome = { error: error.message };
     resultEl.textContent = `FAILED: ${error.message}`;

@@ -230,7 +230,7 @@ test('a check abandons a hung exchange; its packets are lost, marked abandoned (
   await tick();
   s.clock.set(s.clock.now() + 5.5);
   s.clock.fireDue();
-  assert.ok(s.log.lines.some((l) => /§1 violation: the exchange request to the PHP node has no answer 5 s/.test(l.message)));
+  assert.ok(s.log.lines.some((l) => /^Too slow: the exchange request to the PHP node has no answer 5 s/.test(l.message)));
   s.iface.check('online');
   await waitFor(() => s.lost.length === 1, 'lost');
   assert.equal(s.lost[0].abandoned, true);

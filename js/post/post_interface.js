@@ -672,7 +672,7 @@ export class PostInterface extends Emitter {
     return { status: resp.status, ok: resp.ok, json, code, message, text };
   }
 
-  // §1: a request with no answer 5 s after its send is said, once; the watch
+  // The 5-second rule: a request with no answer 5 s after its send is said, once; the watch
   // decides nothing and ends at the answer, an abort or a stop.
   _watch(what) {
     const watch = { timer: null };
@@ -680,7 +680,7 @@ export class PostInterface extends Emitter {
       watch.timer = null;
       this._watches.delete(watch);
       // NEVER REMOVE EVER: an answer from the PHP node later than 5 s, or none by then, is logged (spec/POST.md §14).
-      this.log('error', `DESIGN_PRINCIPLES §1 violation: the ${what} request to the PHP node has no answer ${PostInterface.ANSWER_SECONDS} s after it was sent; its answer, or its own failure, decides it`, {});
+      this.log('error', `Too slow: the ${what} request to the PHP node has no answer ${PostInterface.ANSWER_SECONDS} s after it was sent; its answer, or its own failure, decides it`, {});
     });
     this._watches.add(watch);
     return watch;
@@ -692,12 +692,12 @@ export class PostInterface extends Emitter {
     this._watches.delete(watch);
   }
 
-  // §1: an answer later than 5 s is a violation, said with its time; the answer still decides.
+  // The 5-second rule: an answer later than 5 s is a violation, said with its time; the answer still decides.
   _answered(what, sentAt, status) {
     const waited = this.clock.now() - sentAt;
     if (waited > PostInterface.ANSWER_SECONDS) {
       // NEVER REMOVE EVER: an answer from the PHP node later than 5 s, or none by then, is logged (spec/POST.md §14).
-      this.log('error', `DESIGN_PRINCIPLES §1 violation: the ${what} request to the PHP node was answered (HTTP ${status}) ${waited.toFixed(3)} s after it was sent`, {});
+      this.log('error', `Too slow: the ${what} request to the PHP node was answered (HTTP ${status}) ${waited.toFixed(3)} s after it was sent`, {});
     }
   }
 }
