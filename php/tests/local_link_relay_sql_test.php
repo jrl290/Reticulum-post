@@ -175,7 +175,7 @@ function check(string $label, bool $ok, string $detail = ''): void
 {
     global $pass, $fail;
     if ($ok) { $pass++; echo "  ok   $label\n"; }
-    else { $fail++; echo "  FAIL $label" . ($detail !== '' ? " — $detail" : '') . "\n"; }
+    else { $fail++; echo "  FAIL $label" . ($detail !== '' ? ": $detail" : '') . "\n"; }
 }
 
 /** A packet array plus matching raw bytes (HEADER_1); payload is random bytes of that length, or the given bytes. */

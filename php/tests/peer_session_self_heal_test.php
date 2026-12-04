@@ -15,10 +15,10 @@ declare(strict_types=1);
  * Two defects compounded:
  *
  *   1. connectToPeer() treated ANY interfaces row with the peer's URL as
- *      "already_connected" — including a row that had been offline since
+ *      "already_connected", including a row that had been offline since
  *      06:32. Re-running /v1/initialize on selectiv would have done nothing.
  *   2. On the retichat side, maintenance Phase 1/2 (correctly) reaped the
- *      dead peer row — and nothing ever re-created it. The stale-interface
+ *      dead peer row, and nothing ever re-created it. The stale-interface
  *      cleanup, one of the fixes this repo is proudest of, silently
  *      guaranteed the peering could never come back on its own.
  *
@@ -32,8 +32,8 @@ declare(strict_types=1);
  * The fix: phpPeerRowIsLive() is the single boundary for "is this session
  * real" (status online AND recently seen), connectToPeer() replaces dead rows
  * instead of deferring to them, and maintenance Phase 12 re-registers dead
- * configured peers on ordinary request traffic — no scheduler, throttled
- * through transport_state (operations police themselves).
+ * configured peers on ordinary request traffic with no scheduler, throttled
+ * through transport_state (each operation bounds its own costs).
  */
 
 $root = dirname(__DIR__) . '/src/lib';
@@ -57,9 +57,9 @@ $cases = [
     // [expected, row, label]
     [false, null, 'no row at all'],
     [false, ['status' => 'offline', 'last_seen_at' => $now - 10],
-        'offline row, recently seen — THE selectiv corpse: existed, blocked reconnection, carried no traffic'],
+        'offline row, recently seen (THE selectiv corpse): existed, blocked reconnection, carried no traffic'],
     [false, ['status' => 'online', 'last_seen_at' => $now - 3600],
-        'online row not seen for an hour — the peer stopped answering and nothing marked it yet'],
+        'online row not seen for an hour: the peer stopped answering and nothing marked it yet'],
     [false, ['status' => 'online'],
         'online row with no last_seen_at'],
     [true,  ['status' => 'online', 'last_seen_at' => $now - 30],
@@ -84,7 +84,7 @@ foreach ($cases as [$expected, $row, $label]) {
 $connectStart = strpos($source, 'private function connectToPeer(');
 $connectBody = substr($source, $connectStart, 1500);
 if (!str_contains($connectBody, 'phpPeerRowIsLive(')) {
-    $failures[] = 'connectToPeer() no longer consults phpPeerRowIsLive — a dead '
+    $failures[] = 'connectToPeer() no longer consults phpPeerRowIsLive; a dead '
         . 'row will again satisfy "already_connected" and block reconnection forever';
 }
 if (preg_match('/if \(\$existing !== null\) \{\s*return \[/', $connectBody)) {
@@ -95,7 +95,7 @@ if (preg_match('/if \(\$existing !== null\) \{\s*return \[/', $connectBody)) {
 // Maintenance must actually run the self-healing phase.
 $maint = file_get_contents($root . '/request_maintenance_trait.php');
 if (!str_contains($maint, 'ensureConfiguredPeerSessions(')) {
-    $failures[] = 'runMaintenance() no longer calls ensureConfiguredPeerSessions — '
+    $failures[] = 'runMaintenance() no longer calls ensureConfiguredPeerSessions; '
         . 'peering is back to being a one-shot bootstrap that dies permanently '
         . 'the first time a session drops';
 }
@@ -112,13 +112,13 @@ if ($claimPos === false || $connectPos === false || $claimPos > $connectPos) {
 }
 
 // The healer must NOT churn idle wake-peers. Wake-based peers are marked
-// offline by Phase 1 within 15s of the last exchange — that is their normal
+// offline by Phase 1 within 15s of the last exchange; that is their normal
 // idle state, not a failure. Healing on merely-offline would re-register a
 // healthy peer every throttle window all night, cycling session credentials
 // that in-flight exchanges may still be using. Only a MISSING row or a row
 // offline past peer_session_heal_after_seconds may trigger reconnection.
 if (!str_contains($healBody, 'peer_session_heal_after_seconds')) {
-    $failures[] = 'ensureConfiguredPeerSessions lost its heal-after window — '
+    $failures[] = 'ensureConfiguredPeerSessions lost its heal-after window; '
         . 'it will now churn every idle wake-peer each throttle interval';
 }
 

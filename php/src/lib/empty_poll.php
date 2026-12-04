@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace ReticulumPhp;
 
 /**
- * The empty-poll shortcut (James, 2026-10-07): an idle client's poll is
+ * The empty-poll shortcut: an idle client's poll is
  * answered from one small file, without opening the database.
  *
  * An idle client exchanges every idle_exchange_interval_ms (1 s by default).

@@ -31,7 +31,7 @@ inbound_packet_ttl_seconds = 3600
 outbound_packet_ttl_seconds = 86400
 
 # Payload-length guard on the two packet tables. Cheap, but it counts only the
-# base64 columns — not indexes, row overhead, or the batch/path tables. Treat it
+# base64 columns, not indexes, row overhead, or the batch/path tables. Treat it
 # as a first line of defence, not as the disk cap.
 packet_storage_max_bytes = 300000000
 
@@ -70,7 +70,7 @@ enable_swoole = false
 # workers = 4
 
 [registration]
-enforce_signed_registration = false   # browsers only. James turns it on, on a date he sets.
+enforce_signed_registration = false   # browsers only. The operator turns it on, on a date they set.
 
 [servers]
 # The house gateway rnsd's transport identity (32 lower-case hex). Its bridge's

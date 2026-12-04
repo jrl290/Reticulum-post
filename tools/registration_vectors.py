@@ -77,7 +77,7 @@ CHALLENGE_LENGTH = 48
 MAX_SAFE_INTEGER = 2 ** 53 - 1
 
 # The twelve signed fields, in signing order (archive/REGISTRATION.md section 3).
-# Revision 3 removed "audience" (James, 2026-10-03: no Host binding).
+# Revision 3 removed "audience" (no Host binding).
 SIGNED_FIELD_ORDER = [
     "domain",
     "challenge",
@@ -1177,7 +1177,7 @@ def build():
                            "stands_down": canonical_url(down)[0]})
     assert link_order[1]["link_is_registration_of"] == "https://retichat.com/reticulum"
 
-    # Revision 7 (James, 2026-10-04): relay B's transport id is the hash of its
+    # Revision 7: relay B's transport id is the hash of its
     # identity file, as RNS's transport id is Transport.identity.hash, and the
     # random id it had before the switch stays its own. Each packet is a link
     # request for the browser's lxmf.delivery destination, sent by a node whose

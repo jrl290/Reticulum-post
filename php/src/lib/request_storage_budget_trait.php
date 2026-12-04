@@ -9,7 +9,7 @@ use PDOException;
 use RuntimeException;
 
 /**
- * RequestStorageBudgetTrait — hard cap on the disk Reticulum-php may occupy.
+ * RequestStorageBudgetTrait: hard cap on the disk Reticulum-php may occupy.
  *
  * WHY THIS EXISTS (AND WHY packet_storage_max_bytes WAS NOT ENOUGH)
  * =================================================================
@@ -24,7 +24,7 @@ use RuntimeException;
  *
  * The gap is everything the payload count ignores:
  *   - Secondary indexes. outbound_packets carries seven of them over
- *     varchar(255)/utf8mb4 columns — 298 MB of index for 138 MB of payload.
+ *     varchar(255)/utf8mb4 columns: 298 MB of index for 138 MB of payload.
  *   - InnoDB row and page overhead, and pages left partly filled by deletes.
  *   - inbound_batches and outbound_batches (131 MB), path_entries (26 MB) and
  *     known_destinations (18 MB), which the payload cap never looked at.
@@ -52,18 +52,17 @@ use RuntimeException;
  *      detached `php index.php reclaim` (spawnDetachedStorageReclaim); the CLI,
  *      which has no request to hold open, does the rebuild inline. Either way
  *      the operation that noticed the waste is the one that schedules the
- *      cleanup — there is no cron.
+ *      cleanup; there is no cron.
  *
  * SQLite is never reclaimed. A DELETE does not shrink its file either, but its
  * tables share one file and one freelist, and the next insert reuses a freed
  * page before the file grows. Pruning keeps the live bytes under the budget, so the file stays
  * near it too. A VACUUM would only hand slack back to the account after a
- * spike, and it rewrites the whole file while every writer waits (James,
- * 2026-10-17: "definitely get rid of VACUUM").
+ * spike, and it rewrites the whole file while every writer waits.
  *
  * CONFIG (all under [maintenance])
  * ================================
- * storage_max_bytes: Total budget for everything Reticulum-php stores —
+ * storage_max_bytes: Total budget for everything Reticulum-php stores:
  *   all owned tables plus the managed log files. Default 300000000 (300 MB).
  *   Set to 0 to disable the cap entirely.
  *
@@ -144,7 +143,7 @@ trait RequestStorageBudgetTrait
 
         return [
             // 1. Inbound packet rows are parse diagnostics. Nothing reads them
-            //    on the packet path — except an announce that a live path entry
+            //    on the packet path, except an announce that a live path entry
             //    still points at, which processAcceptedPathRequest() re-reads to
             //    answer path requests. Dropping one of those black-holes that
             //    destination for the remaining week of the entry's life, so the
@@ -280,7 +279,7 @@ trait RequestStorageBudgetTrait
      * Entry point for the detached `php index.php reclaim` process.
      *
      * The throttle window was already claimed by the parent that spawned this,
-     * so it is not re-checked here — re-checking would make the child refuse
+     * so it is not re-checked here: re-checking would make the child refuse
      * the very work it was spawned to do.
      */
     public function reclaimStorage(): array
@@ -304,17 +303,17 @@ trait RequestStorageBudgetTrait
      *
      * MySQL numbers come from information_schema. They are InnoDB's cached
      * statistics, refreshed when roughly 10% of a table's rows change, so they
-     * lag reality by a little — but they are derived from allocated tablespace
+     * lag reality by a little, but they are derived from allocated tablespace
      * pages, which is exactly what the hosting quota bills. innodb_stats_on_
      * metadata is off by default on 8.0+, so reading them is cheap.
      *
      * @param bool $refreshStats Recompute InnoDB statistics first. Required
-     *                           before acting on the numbers — see
+     *                           before acting on the numbers; see
      *                           refreshStorageStatistics(). Callers that only
      *                           report (e.g. /health) pass false to stay cheap.
      * total_bytes is what the account is charged: live bytes, the free pages
      * still held inside the tablespaces, and the managed logs. database_bytes
-     * is the live subset, and it is that subset — not the total — that decides
+     * is the live subset, and it is that subset, not the total, that decides
      * how much to prune, because deleting rows moves bytes from one to the
      * other rather than returning them.
      *
@@ -336,7 +335,7 @@ trait RequestStorageBudgetTrait
 
             // Alias every column. MySQL returns information_schema column names
             // upper-cased (TABLE_NAME, DATA_LENGTH), PHP array keys are
-            // case-sensitive, and a missed key reads as 0 rather than raising —
+            // case-sensitive, and a missed key reads as 0 rather than raising,
             // which silently reports an empty database and disables the cap.
             $stmt = $this->db->prepare(
                 "SELECT table_name AS budget_table,
@@ -359,7 +358,7 @@ trait RequestStorageBudgetTrait
         } else {
             // SQLite keeps every table in one file, so the file is the only
             // honest total. Per-table shares are apportioned by row count in
-            // storageTableBytes() — good enough for the dev/test backend.
+            // storageTableBytes(), good enough for the dev/test backend.
             $pageSize = (int) $this->db->query('PRAGMA page_size')->fetchColumn();
             $pageCount = (int) $this->db->query('PRAGMA page_count')->fetchColumn();
             $freeList = (int) $this->db->query('PRAGMA freelist_count')->fetchColumn();
@@ -384,7 +383,7 @@ trait RequestStorageBudgetTrait
             // free pages made this number describe rows rather than disk, and
             // the two can differ by the whole quota: on 2026-08-30
             // selectivesubconscious.com reported 135.9 MB against a 300 MB
-            // budget while occupying 1,068.9 MB — 42.4 MB live and 1,026.6 MB
+            // budget while occupying 1,068.9 MB: 42.4 MB live and 1,026.6 MB
             // of pages freed by an earlier prune that nothing had rebuilt. A
             // cap that cannot see the thing the host charges for is not a cap.
             'total_bytes' => $databaseBytes + $databaseFreeBytes + $logBytes,
@@ -395,8 +394,8 @@ trait RequestStorageBudgetTrait
     /**
      * Lower-case the keys of an information_schema result set.
      *
-     * MySQL returns information_schema column names upper-cased — TABLE_NAME,
-     * DATA_LENGTH — while PHP array keys are case-sensitive and a missed key
+     * MySQL returns information_schema column names upper-cased (TABLE_NAME,
+     * DATA_LENGTH), while PHP array keys are case-sensitive and a missed key
      * reads as null, not an error. That combination shipped a footprint of zero
      * bytes to production, which reads as "database is empty" and disables the
      * cap in the one direction nothing else would catch. The SELECT aliases the
@@ -415,7 +414,7 @@ trait RequestStorageBudgetTrait
      * Recompute InnoDB's persistent statistics before reading them.
      *
      * information_schema.TABLES serves cached data-dictionary statistics, and
-     * they are not merely a little stale — they can be wrong by the entire size
+     * they are not merely a little stale: they can be wrong by the entire size
      * of the table. Measured on retichat.com immediately after an OPTIMIZE that
      * genuinely shrank the tablespace from 1053 MB to 16.6 MB:
      *
@@ -425,7 +424,7 @@ trait RequestStorageBudgetTrait
      * Acting on the cached number would have had the budget prune every tier
      * down to its retention floor to recover space that was already free.
      * innodb_stats_on_metadata is 0 on 8.0+, so nothing refreshes these on
-     * read — this must be explicit. ANALYZE samples a handful of index pages
+     * read, so this must be explicit. ANALYZE samples a handful of index pages
      * per table (innodb_stats_persistent_sample_pages, 20 by default), which is
      * why it is affordable at the caller's throttled cadence and nowhere else.
      */
@@ -498,7 +497,7 @@ trait RequestStorageBudgetTrait
      *                             than measured here so tests can drive the
      *                             pruner with a synthetic footprint.
      * @param bool   $allowReclaim Permit table rebuilds. False on the request
-     *                             path — a rebuild outlives max_execution_time.
+     *                             path: a rebuild outlives max_execution_time.
      */
     public function enforceStorageBudget(
         int $budgetBytes,
@@ -529,7 +528,7 @@ trait RequestStorageBudgetTrait
         if ($overBy <= 0) {
             // Under budget, but pages freed by earlier pruning may still be
             // charged to the account. Reclamation is throttled and only fires
-            // when there is real slack, so it is safe to offer it here too —
+            // when there is real slack, so it is safe to offer it here too,
             // and skipping it would strand exactly the situation that follows a
             // large manual cleanup: few rows left, tablespace still at 1 GB.
             $this->requestStorageReclaim($footprint, $backend, $allowReclaim, $summary);
@@ -559,7 +558,7 @@ trait RequestStorageBudgetTrait
             try {
                 $eligible = $this->storageCountRows($tier['table'], $where, $params);
             } catch (PDOException $e) {
-                // Table absent on this deployment — skip the tier rather than
+                // Table absent on this deployment: skip the tier rather than
                 // aborting the whole budget pass.
                 continue;
             }
@@ -617,7 +616,7 @@ trait RequestStorageBudgetTrait
         if ($summary['storage_pruned'] !== []) {
             // Re-measure before choosing what to rebuild. Reclaim targets are
             // picked by free space, and the pruning above is precisely what
-            // creates it — so a footprint taken beforehand skips exactly the
+            // creates it, so a footprint taken beforehand skips exactly the
             // tables that just emptied. Observed on selectivesubconscious.com:
             // a pass pruned 41,235 rows from inbound_packets and then rebuilt
             // three other tables, leaving inbound_packets allocated at 422 MB
@@ -657,7 +656,7 @@ trait RequestStorageBudgetTrait
      * and reuses the deadlock-retrying batched helper.
      *
      * The cost is that every row sharing the cutoff second goes with it, so a
-     * pass can overshoot $limit — normally by a handful of rows at this node's
+     * pass can overshoot $limit, normally by a handful of rows at this node's
      * packet rate, but by the whole eligible set if the timestamps are clustered
      * (a bulk backfill, say). That is acceptable because the overshoot can only
      * ever reach rows already past their retention floor: it never touches
@@ -769,7 +768,7 @@ trait RequestStorageBudgetTrait
 
         // Stamp the throttle before rebuilding, not after. If the process is
         // killed part-way through a long ALTER, the next run must not start the
-        // same rebuild immediately — MySQL rolls the partial rebuild back, so
+        // same rebuild immediately: MySQL rolls the partial rebuild back, so
         // retrying at once would spin without ever finishing.
         $this->storageStateSet('storage_reclaim_last_run_at', (string) $now);
 
@@ -857,12 +856,12 @@ trait RequestStorageBudgetTrait
      *
      * A table qualifies on either an absolute or a proportional test:
      *
-     *   free >= minFree                       — worth it in its own right
-     *   free >= half of what the table holds  — worth it relative to its size
+     *   free >= minFree                       (worth it in its own right)
+     *   free >= half of what the table holds  (worth it relative to its size)
      *
      * The absolute test alone leaves small-but-mostly-empty tables bloated
      * forever. Observed on selectivesubconscious.com: packet_hashes sat at
-     * 61.3 MB allocated with 41 MB free — 67% waste — permanently below a
+     * 61.3 MB allocated with 41 MB free (67% waste), permanently below a
      * 64 MB threshold. The ratio test carries a floor of its own so that a
      * nearly-empty 200 KB table is not rebuilt for nothing.
      */
@@ -890,11 +889,11 @@ trait RequestStorageBudgetTrait
     /**
      * Hand the rebuild to a detached process instead of a scheduler.
      *
-     * A rebuild cannot run inline on the request path — it outlives the request
-     * — but that does not make it cron's job: it is triggered by the operation
+     * A rebuild cannot run inline on the request path (it outlives the request),
+     * but that does not make it cron's job: it is triggered by the operation
      * that noticed it was needed, executed out of band, with the request
-     * returning immediately. This is the only process the node ever starts
-     * (James, 2026-10-04); tests/only_storage_reclaim_starts_a_process_test.php
+     * returning immediately. This is the only process the node ever starts;
+     * tests/only_storage_reclaim_starts_a_process_test.php
      * fails on any other exec, proc_open, popen, shell_exec, system or
      * passthru in php/src.
      *
@@ -929,7 +928,7 @@ trait RequestStorageBudgetTrait
             return;
         }
 
-        // Claim the window before spawning — see above.
+        // Claim the window before spawning, so requests during the rebuild spawn no other.
         $this->storageStateSet('storage_reclaim_last_run_at', (string) $now);
 
         $command = sprintf(
@@ -986,7 +985,7 @@ trait RequestStorageBudgetTrait
      * Files this node appends to and is therefore responsible for bounding.
      *
      * storage.log_path is written with a bare file_put_contents(), so a relative
-     * value resolves against the working directory — resolve it the same way
+     * value resolves against the working directory, so resolve it the same way
      * here rather than guessing at a project root the config never records.
      */
     private function managedLogPaths(): array

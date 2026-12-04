@@ -13,13 +13,13 @@
  *      it (new session token), 401'd the victim's token, and overwrote its
  *      metadata.
  *   2. A nested {"x":{"identity_hash":"…"}} in some unrelated row's metadata
- *      matched the LIKE, so a registration could capture a planted row — or a
+ *      matched the LIKE, so a registration could capture a planted row, or a
  *      holder's first registration could land on an attacker's planted nested
  *      row instead of its own.
  *
  * The fix: a raw identity_hash is an UNAUTHENTICATED claim (signed registration
  * is the separate follow-up redesign). So it is honoured for row matching ONLY
- * when it is a well-formed identity hash — exactly 32 lowercase hex characters —
+ * when it is a well-formed identity hash, exactly 32 lowercase hex characters,
  * and the lookup is an EXACT match on the row's own TOP-LEVEL metadata
  * identity_hash (a LIKE only narrows the candidates; each is json_decoded and
  * compared with hash_equals in PHP). A legitimate re-registration with the same
@@ -224,7 +224,7 @@ check('the different-hash row authenticates with its own token', $h->authOk($oth
 
 // An empty / absent claim is the normal "no identity" case: a fresh row, no
 // match, every time (this is how a client with no identity_hash behaves).
-echo "\n(4) an absent identity_hash is simply a new row\n";
+echo "\n(4) an absent identity_hash is a new row\n";
 $before = $h->rowCount();
 $anon1 = $h->registerBrowser('');
 $anon2 = $h->registerBrowser('');

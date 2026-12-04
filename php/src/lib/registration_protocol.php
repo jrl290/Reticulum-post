@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace ReticulumPhp;
 
 /**
- * RegistrationProtocol — the byte-level rules of a browser's signed
+ * RegistrationProtocol: the byte-level rules of a browser's signed
  * registration, as pure functions with no database.
  *
  * archive/REGISTRATION-STAGE1.md is normative (§3 the challenge, §4.2 the signed

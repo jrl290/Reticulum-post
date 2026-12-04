@@ -387,7 +387,7 @@ trait RequestInboundBatchTrait
                 }
 
                 $packet = PacketParser::parseRaw($rawPacket, $ifacConfig);
-                // Inbound hop increment — matches Python Transport.inbound()
+                // Inbound hop increment, as in Python Transport.inbound()
                 // line 1398 and Rust transport.rs line 4438.
                 // Every packet passing through a transport node gets +1 hop.
                 // See HOPS.md Golden Rule and §5 Bug #3.

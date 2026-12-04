@@ -135,7 +135,7 @@ trait RequestInterfaceRegistryTrait
     /**
      * The client's goodbye (POST /v1/interfaces/goodbye, sent as a beacon on
      * pagehide): the interface is marked offline now, and the local
-     * destinations and paths registered through it are dropped now — exactly
+     * destinations and paths registered through it are dropped now: exactly
      * what the stale sweep would do interface_stale_after_seconds later
      * (300 s on retichat.com), during which a closed tab kept capturing direct
      * delivery for its destinations. Idempotent; the sweep remains the backstop
@@ -246,7 +246,7 @@ trait RequestInterfaceRegistryTrait
         $peerUrl = rtrim($peerUrl, '/');
 
         // Try exact match first. status/last_seen_at ride along so callers can
-        // judge whether the session is actually alive — connectToPeer treating
+        // judge whether the session is actually alive: connectToPeer treating
         // "a row exists" as "we are connected" is what left selectiv cut off
         // from the mesh for 9 hours on 2026-08-17.
         $stmt = $this->db->prepare(
@@ -318,8 +318,8 @@ trait RequestInterfaceRegistryTrait
     /**
      * Normalise a raw identity_hash claim from registration metadata.
      *
-     * Returns the claim when it is a well-formed identity hash — exactly 32
-     * lowercase hex characters (16-byte RNS TRUNCATED_HASHLENGTH) — or null for
+     * Returns the claim when it is a well-formed identity hash, exactly 32
+     * lowercase hex characters (16-byte RNS TRUNCATED_HASHLENGTH), or null for
      * anything else: a non-string, the empty string, a LIKE wildcard, a wrong
      * length, upper-case, or a value carrying quotes/backslashes. Callers treat
      * null as "no identity claim", so a claim can never re-bind a row unless it
@@ -329,7 +329,7 @@ trait RequestInterfaceRegistryTrait
      * (Retichat-js post_interface.js, from IdMgr.hash = Buffer.toString('hex'))
      * always sends lower-case, so an upper-case claim is not a legitimate
      * re-registration and is treated as no identity. If a client that emits
-     * upper-case is ever added, normalise it at that boundary — not here, where
+     * upper-case is ever added, normalise it at that boundary, not here, where
      * loosening the match is what a wildcard attack would exploit.
      */
     private static function normaliseIdentityHashClaim(mixed $claim): ?string

@@ -9,7 +9,7 @@ namespace ReticulumPhp;
 require_once __DIR__ . '/empty_poll.php';
 
 /**
- * HTTP API Helper Trait — request lifecycle and exchange orchestration.
+ * HTTP API Helper Trait: request lifecycle and exchange orchestration.
  *
  * Reticulum-php is request-operated: every operation runs inside an HTTP
  * request/response cycle. There are no background threads, no event loop,
@@ -201,7 +201,7 @@ trait RequestHttpApiHelperTrait
      * DELETE and INSERT/UPDATE on the same tables can deadlock.
      *
      * Rate-limiting to once per 2 seconds eliminates most deadlocks
-     * without losing cleanup — stale data is caught by the next
+     * without losing cleanup: stale data is caught by the next
      * eligible request. The lock file is per-host (hashed from host_url)
      * so multiple virtual hosts on the same server don't interfere.
      */
@@ -248,7 +248,8 @@ trait RequestHttpApiHelperTrait
     private function runInterfaceRequestEpilogue(): void
     {
         // Fire-and-forget wakes to PHP peer nodes with pending outbound packets.
-        // These MUST be non-blocking — see RequestPhpWakeTrait for the contract.
+        // These MUST be non-blocking: a wake that waits for its peer holds
+        // this PHP process for the round trip (RequestPhpWakeTrait).
         try {
             $this->storage->dispatchWakes();
         } catch (\Throwable $error) {
@@ -471,7 +472,7 @@ trait RequestHttpApiHelperTrait
         // Null bytes (\x00) are stripped first with str_replace;
         // the regex handles the remaining C0 controls (\x01-\x1f) excluding
         // tab (\x09), LF (\x0a), and CR (\x0d). The regex must NOT contain
-        // a literal null byte — PHP 7.3+ rejects patterns with embedded
+        // a literal null byte: PHP 7.3+ rejects patterns with embedded
         // null bytes as a security measure against null-byte injection.
         array_walk_recursive($payload, function(&$v) {
             if (is_string($v) && strlen($v) > 0) {

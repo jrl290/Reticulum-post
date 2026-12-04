@@ -2,7 +2,7 @@
 /**
  * The PHP node has no TCP bridge.
  *
- * James decided on 2026-10-04 to remove the TCP bridge from index.php:
+ * The TCP bridge was removed from index.php:
  * TcpBridgeConfig, TcpBridgeState, TcpBridgeHdlc, TcpBridgeHttpClient,
  * TcpBridgeDaemon, runTcpBridge(), wakeTcpBridge(), and the config
  * normalising that fed them (Config::normalizeTcpBridgeConfig() and
@@ -96,7 +96,7 @@ function check(string $label, bool $ok, string $detail = ''): void
         echo "  ok   $label\n";
     } else {
         $fail++;
-        echo "  FAIL $label" . ($detail !== '' ? " — $detail" : '') . "\n";
+        echo "  FAIL $label" . ($detail !== '' ? ": $detail" : '') . "\n";
     }
 }
 

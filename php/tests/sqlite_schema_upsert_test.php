@@ -78,7 +78,7 @@ $pass = 0; $fail = 0;
 function check(string $label, bool $ok, string $detail = ''): void
 {
     global $pass, $fail;
-    if ($ok) { $pass++; echo "  ok   $label\n"; } else { $fail++; echo "  FAIL $label" . ($detail !== '' ? " — $detail" : '') . "\n"; }
+    if ($ok) { $pass++; echo "  ok   $label\n"; } else { $fail++; echo "  FAIL $label" . ($detail !== '' ? ": $detail" : '') . "\n"; }
 }
 function packet(string $dest, int $hops): array
 {

@@ -11,7 +11,7 @@ require_once __DIR__ . '/empty_poll.php';
 use PDO;
 
 /**
- * PHP Peer Wake Trait — fire-and-forget wake dispatch for PHP-to-PHP peers.
+ * PHP Peer Wake Trait: fire-and-forget wake dispatch for PHP-to-PHP peers.
  *
  * ARCHITECTURE
  * ------------
@@ -23,7 +23,7 @@ use PDO;
  *
  * If a PHP peer has pending outbound packets for another PHP peer, the
  * exchange epilogue sends a "wake" HTTP request to that peer. The wake
- * tells the peer "I have packets for you — call my /v1/interfaces/exchange
+ * tells the peer "I have packets for you; call my /v1/interfaces/exchange
  * to pull them." This is the ONLY mechanism for PHP→PHP delivery.
  *
  * CRITICAL: fire-and-forget must be NON-BLOCKING
@@ -38,20 +38,20 @@ use PDO;
  * THEREFORE:
  *   - fireAndForgetWakeWithSocket() is the primary path: opens a TCP+TLS
  *     socket, writes the HTTP request, and closes without reading. Returns
- *     in microseconds — truly non-blocking.
+ *     in microseconds, without blocking.
  *   - fireAndForgetWakeWithCurl() is a last-resort fallback (100ms timeout)
  *     for hosts where stream_socket_client is unavailable.
- *   - CURLOPT_RETURNTRANSFER is always true — responses must never leak
+ *   - CURLOPT_RETURNTRANSFER is always true: responses must never leak
  *     to stdout and corrupt our own HTTP response to the client.
  *
  * WAKE TRAINS
  * -----------
- * James, 2026-10-19: "there should be a queue with a limit of one behind the
- * active wake response ... another train should just come up directly
- * behind it. No need to resend the wake", and "A wake is as short as
- * possible. It is a ping. We don't want to detect failures. And yes, if
- * there are packets still waiting after idle for more than 5 seconds, it can
- * ping again. After that, exponential backoff".
+ * A wake is as short as possible: a ping, whose failures are not detected.
+ * Behind the wake whose exchange is under way there is a queue with a limit
+ * of one: the next train comes up directly behind it, and the wake is not
+ * sent again. If packets are still waiting after the peer has been idle for
+ * more than 5 seconds, it can ping again, and after that with exponential
+ * backoff.
  *
  * So a peer has at most one ping outstanding (wake_sent_at_ms, 0 for none):
  *   - packets queued while it is out need no ping: they go in the exchange
@@ -90,9 +90,9 @@ use PDO;
  * REGRESSION PREVENTION
  * ---------------------
  * DO NOT:
- *   - Set CURLOPT_RETURNTRANSFER to false (corrupts stdout — peer responses
+ *   - Set CURLOPT_RETURNTRANSFER to false (corrupts stdout: peer responses
  *     leak into our HTTP response, causing JSON parse errors in clients).
- *   - Make the wake blocking — the raw socket approach MUST remain the
+ *   - Make the wake blocking: the raw socket approach MUST remain the
  *     primary path. cURL fallback is for compatibility only.
  *   - Ping a peer again while its ping is outstanding, other than after
  *     the backoff (above).
@@ -105,7 +105,7 @@ trait RequestPhpWakeTrait
      * have pending outbound packets or pending acknowledgements.
      *
      * Called from the exchange epilogue on every request. Uses raw socket
-     * writes (fireAndForgetWakeWithSocket) — returns in microseconds.
+     * writes (fireAndForgetWakeWithSocket), which return in microseconds.
      */
     public function dispatchWakes(): void
     {
@@ -213,7 +213,7 @@ trait RequestPhpWakeTrait
             'waker_url' => $hostUrl,
         ], JSON_THROW_ON_ERROR | JSON_PARTIAL_OUTPUT_ON_ERROR);
 
-        // Prefer raw socket: truly non-blocking, returns in microseconds.
+        // Prefer raw socket: it does not block, and returns in microseconds.
         if (function_exists('stream_socket_client')) {
             $this->fireAndForgetWakeWithSocket($peerUrl, $body);
             return;
@@ -226,11 +226,11 @@ trait RequestPhpWakeTrait
     }
 
     /**
-     * Truly non-blocking fire-and-forget via raw socket.
+     * Non-blocking fire-and-forget via raw socket.
      *
      * Opens a TCP (+TLS) connection, writes the HTTP request, and closes
      * without reading the response. Returns as soon as the bytes are written
-     * to the socket buffer — typically microseconds.
+     * to the socket buffer, typically microseconds.
      *
      * This is what "fire and forget" actually means. The peer will process
      * the wake whenever it's ready; we don't wait to find out.
@@ -251,7 +251,7 @@ trait RequestPhpWakeTrait
 
         $errno = 0;
         $errstr = '';
-        $connectTimeout = 2; // seconds — just enough for TCP+TLS handshake
+        $connectTimeout = 2; // seconds: just enough for TCP+TLS handshake
         $started = microtime(true);
         $fp = @stream_socket_client(
             ($isTls ? 'tls://' : 'tcp://') . $host . ':' . $port,
@@ -284,7 +284,7 @@ trait RequestPhpWakeTrait
             @stream_socket_enable_crypto($fp, true, STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT);
         } else {
             // STREAM_CLIENT_ASYNC_CONNECT returns while the TCP handshake is
-            // still in flight, and a write before it completes fails — the
+            // still in flight, and a write before it completes fails: the
             // wake was lost with nothing said. Wait for the socket to become
             // writable (the handshake finished), bounded by the same 2 s as
             // the connect. The TLS branch already blocks through its
@@ -301,7 +301,7 @@ trait RequestPhpWakeTrait
             }
         }
 
-        // HTTP/1.0 + Connection: close — the server will close after
+        // HTTP/1.0 + Connection: close; the server will close after
         // responding (which we won't read).
         $request  = "POST {$path} HTTP/1.0\r\n";
         $request .= "Host: {$host}\r\n";
@@ -313,7 +313,7 @@ trait RequestPhpWakeTrait
 
         $written = @fwrite($fp, $request);
         @fclose($fp);
-        // Never read the response. Truly fire and forget — but a wake that
+        // Never read the response: fire and forget, but a wake that
         // never left says so.
         if ($written !== strlen($request)) {
             error_log("[WAKE-DROP] {$host}:{$port} write failed ("
@@ -322,7 +322,7 @@ trait RequestPhpWakeTrait
     }
 
     /**
-     * cURL-based wake — fallback only when stream_socket_client is unavailable.
+     * cURL-based wake: fallback only when stream_socket_client is unavailable.
      * Uses an ultra-short timeout (100ms) and RETURNTRANSFER to avoid stdout
      * corruption. Still blocks briefly, but only as a last resort.
      */
@@ -348,7 +348,7 @@ trait RequestPhpWakeTrait
      * endpoint to deliver pending packets and collect any packets the peer has
      * for us.
      *
-     * This is a SYNCHRONOUS operation — it blocks until the peer responds.
+     * This is a SYNCHRONOUS operation: it blocks until the peer responds.
      * Its caller is the POST /v1/wake handler, inline, with the waker_url
      * from the request body.
      *
@@ -849,7 +849,7 @@ trait RequestPhpWakeTrait
      * A row merely existing is NOT connectivity. On 2026-08-17 selectiv held
      * an interfaces row for retichat.com that had been offline since 06:32;
      * connectToPeer() saw the row, said "already_connected", and refused to
-     * re-register — while on the retichat side the stale-interface cleanup had
+     * re-register, while on the retichat side the stale-interface cleanup had
      * (correctly) pruned the dead row entirely. Result: selectiv's only route
      * to the mesh was gone for 9 hours, browsers connected to its exchange and
      * then waited forever for announces that could not arrive ("getting stuck
@@ -873,8 +873,8 @@ trait RequestPhpWakeTrait
 
     /**
      * Re-establish configured peer sessions that have died. Called from
-     * maintenance (Phase 12), so it runs on ordinary request traffic — no
-     * scheduler, per the operations-police-themselves rule. Throttled through
+     * maintenance (Phase 12), so it runs on ordinary request traffic, with no
+     * scheduler: each operation bounds its own costs. Throttled through
      * transport_state so concurrent requests do not stampede the peer.
      */
     public function ensureConfiguredPeerSessions(int $now, array &$summary): void
@@ -916,7 +916,7 @@ trait RequestPhpWakeTrait
             // legitimately offline whenever no traffic has flowed for 15s
             // (Phase 1's browser-grade staleness), and healing that state
             // would re-register an idle-but-healthy peer every throttle
-            // window all night — churning session credentials that in-flight
+            // window all night, churning session credentials that in-flight
             // exchanges may still be using. An idle peer costs nothing;
             // a dead one (wakes rejected because the far side lost the
             // session) looks identical for the first hour and is healed at
@@ -953,7 +953,7 @@ trait RequestPhpWakeTrait
     private function connectToPeer(string $exchangeUrl, string $wakeUrl, string $hostUrl, string $name): array
     {
         // Only a LIVE session counts as connected. A dead row must not block
-        // re-registration — see phpPeerRowIsLive for the outage this caused.
+        // re-registration (phpPeerRowIsLive describes the outage this caused).
         $existing = $this->phpPeerInterfaceByPeerUrl($exchangeUrl);
         if (self::phpPeerRowIsLive($existing, time())) {
             return [

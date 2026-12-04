@@ -510,8 +510,8 @@ final class Config
         $debugConfig['max_rows'] = self::positiveConfigIntOrDefault($debugConfig, 'max_rows', 'debug.max_rows', 20);
         $config['debug'] = $debugConfig;
 
-        // archive/REGISTRATION-STAGE1.md §13: browsers only, off by default. James
-        // turns it on, on a date he sets; off takes effect at once.
+        // archive/REGISTRATION-STAGE1.md §13: browsers only, off by default. The operator
+        // turns it on, on a date they set; off takes effect at once.
         $registrationConfig = $config['registration'] ?? [];
         if (!is_array($registrationConfig)) {
             throw new RuntimeException('registration configuration must be an object');
@@ -859,7 +859,6 @@ final class PacketParser
      *
      * @see php/tests/PacketParserHashTest.php
      * @see Retichat-js lib/rns/packet.js :: getHashablePart()
-     * @see DESIGN_PRINCIPLES.md (cross-implementation hash parity)
      */
     private static function hashablePart(string $raw, int $headerType, int $flags): string
     {
@@ -1131,10 +1130,10 @@ final class TransportConstants
     public const PATH_REQUEST_ASPECT_2 = 'request';
     public const DEFAULT_PER_HOP_TIMEOUT_SECONDS = 6;
 
-    // Transport.py:81 — minimum interval between automated path requests.
+    // Transport.py:81: minimum interval between automated path requests.
     public const PATH_REQUEST_MI = 20;
 
-    // Transport.py:78 — how long a discovery path request stays pending, i.e.
+    // Transport.py:78: how long a discovery path request stays pending, i.e.
     // how long Transport.discovery_path_requests suppresses a repeat search.
     public const PATH_REQUEST_TIMEOUT = 15;
 }
@@ -1394,8 +1393,8 @@ final class HttpApi
                 // Maintenance rides the request path, and a node whose only
                 // traffic is wakes has no other request to ride. Until 2026-08-30
                 // the prelude hung off /v1/interfaces/exchange, /tx and /poll
-                // only, so selectivesubconscious.com — which serves wakes and
-                // nothing else — ran no maintenance for 12.8 days while this
+                // only, so selectivesubconscious.com, which serves wakes and
+                // nothing else, ran no maintenance for 12.8 days while this
                 // handler kept ingesting packets and appending to error_log. It
                 // finished with 1,026 MB of freed-but-unreclaimed InnoDB pages
                 // against a 1 GB account quota, and a 93 MB error_log, while its
@@ -1523,7 +1522,7 @@ function runIndexCli(string $projectRoot, array $argv): int
         // no matter how much history is pruned.
         //
         // Run this MANUALLY (`php index.php once`) when the quota needs
-        // reclaiming — not from cron. This deployment deliberately has no
+        // reclaiming, not from cron. This deployment deliberately has no
         // scheduler: every routine bound rides request traffic (the 2-second
         // prelude), and a cron entry is a second operational surface that can
         // be absent, misconfigured, or silently dead. The one case request
@@ -1550,7 +1549,7 @@ function runIndexCli(string $projectRoot, array $argv): int
     if ($mode === 'reclaim') {
         // Spawned detached by the storage budget when freed pages need to be
         // returned to the filesystem. Rebuilding a table outlives a request, so
-        // it happens here — but it is still triggered by the node's own
+        // it happens here, but it is still triggered by the node's own
         // operation, not by a scheduler.
         $result = $reticulumPhpStorage->reclaimStorage();
         fwrite(STDOUT, json_encode($result, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . PHP_EOL);

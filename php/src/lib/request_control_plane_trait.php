@@ -128,11 +128,11 @@ trait RequestControlPlaneTrait
             // (Transport.py lines 2910-2940):
             //
             //   1. From local client (rns-js): forward to ALL other
-            //      interfaces — the gateway advertises the request to
+            //      interfaces: the gateway advertises the request to
             //      the wider network on behalf of its client.
             //
             //   2. From transit (PHP peer / backbone bridge): forward
-            //      to LOCAL CLIENTS ONLY — ask local clients if they
+            //      to LOCAL CLIENTS ONLY: ask local clients if they
             //      know the destination. Do NOT forward back to transit
             //      interfaces, as that creates amplification loops.
             //
@@ -155,8 +155,8 @@ trait RequestControlPlaneTrait
             // Python reaches its equivalent branch only after the
             // should_search_for_unknown gate (Transport.py:2913-2918), which
             // refuses to start a second search while one is already pending for
-            // the destination. Without that gate every retry — each carrying a
-            // fresh random tag, so tag dedup never fires — re-floods every
+            // the destination. Without that gate every retry (each carrying a
+            // fresh random tag, so tag dedup never fires) re-floods every
             // local client.
             if (!$this->claimPathRequestSlot('discovery:' . $destinationHashHex, TransportConstants::PATH_REQUEST_TIMEOUT)) {
                 return ['ignored', 'path_request_already_pending', 0];
@@ -320,7 +320,7 @@ trait RequestControlPlaneTrait
         $metadata = $this->interfaceMetadata($interfaceId);
         $client = (string) ($metadata['client'] ?? '');
         if ($client !== 'rns-js') {
-            // This is a bridge/tunnel — do NOT register its announces as local.
+            // This is a bridge/tunnel: do NOT register its announces as local.
             return;
         }
 
@@ -328,7 +328,7 @@ trait RequestControlPlaneTrait
 
         // RNS mode constants: MODE_ACCESS_POINT=3, MODE_BOUNDARY=5, MODE_GATEWAY=6
         if ($mode === 3 || $mode === 5 || $mode === 6) {
-            return; // Transit interface — announces represent remote peers, not local
+            return; // Transit interface: announces represent remote peers, not local
         }
 
         // Endpoint registrations from actual browsers/clients take priority.
@@ -338,18 +338,18 @@ trait RequestControlPlaneTrait
         if ($existing !== null) {
             $existingIface = (string) ($existing['interface_id'] ?? '');
             if ($existingIface === $interfaceId) {
-                // Same interface re-announcing — update timestamp below.
+                // Same interface re-announcing: update timestamp below.
             } else {
                 $existingIsTransit = $this->isPhpPeerInterface($existingIface)
                     || in_array((int) ($this->interfaceMode($existingIface)), [3, 5, 6], true);
                 $newIsTransit = $this->isPhpPeerInterface($interfaceId)
                     || in_array($mode, [3, 5, 6], true);
                 if (!$existingIsTransit && $newIsTransit) {
-                    // Existing is a real endpoint, new is transit — keep existing.
+                    // Existing is a real endpoint, new is transit: keep existing.
                     return;
                 }
                 // Otherwise: endpoint→endpoint (re-registration), transit→endpoint,
-                // or transit→transit — allow the update.
+                // or transit→transit: allow the update.
                 $del = $this->db->prepare('DELETE FROM local_destinations WHERE destination_hash_hex = :dest');
                 $del->bindValue(':dest', $destinationHashHex, PDO::PARAM_STR);
                 $del->execute();
@@ -427,7 +427,7 @@ trait RequestControlPlaneTrait
         // A local destination is only deliverable while the interface it was
         // registered on is still reachable. Stale rows outlive the browser
         // that registered them, and local delivery is decided before the path
-        // table is consulted — so an unfiltered lookup black-holes traffic for
+        // table is consulted, so an unfiltered lookup black-holes traffic for
         // a destination that has since moved to another node.
         $stmt = $this->db->prepare(
             "SELECT ld.interface_id
@@ -519,7 +519,7 @@ trait RequestControlPlaneTrait
 
             // A genuinely newer announce (unseen random blob, emission not
             // older than anything we've recorded) always carries information
-            // we must not discard — even if it would otherwise qualify for the
+            // we must not discard, even if it would otherwise qualify for the
             // transport-path preservation shortcut below. This is the guard
             // against getting stuck on stale routing state: fresh info wins.
             $isNewerAnnounce = !$blobSeen && $announceEmitted >= $pathTimebase;

@@ -1287,7 +1287,7 @@ CSS;
   async function act(label, path, body) {
     if (busy) return;
     setBusy(true);
-    $('result-title').textContent = label + ' — working…';
+    $('result-title').textContent = label + ': working…';
     $('result').textContent = '';
     try {
       const started = Date.now();
@@ -1296,10 +1296,10 @@ CSS;
         headers: { 'Content-Type': 'application/json', 'X-Admin-Csrf': TOKEN },
         body: JSON.stringify(body),
       });
-      $('result-title').textContent = label + ' — HTTP ' + status + ' in ' + ((Date.now() - started) / 1000).toFixed(1) + ' s';
+      $('result-title').textContent = label + ': HTTP ' + status + ' in ' + ((Date.now() - started) / 1000).toFixed(1) + ' s';
       $('result').textContent = JSON.stringify(answer, null, 2);
     } catch (error) {
-      $('result-title').textContent = label + ' — ' + error.message;
+      $('result-title').textContent = label + ': ' + error.message;
     } finally {
       setBusy(false);
       if (!paused) poll();

@@ -2,10 +2,10 @@
 /**
  * The PHP node starts no process except the storage reclaim.
  *
- * James decided on 2026-10-04 that the only process the PHP node may start is
- * the detached `php index.php reclaim` of
- * RequestStorageBudgetTrait::spawnDetachedStorageReclaim(). Until that day it
- * also ran `exec("php index.php wake-event <id> &")` from every request's
+ * The only process the PHP node may start is the detached
+ * `php index.php reclaim` of
+ * RequestStorageBudgetTrait::spawnDetachedStorageReclaim(). Until 2026-10-04
+ * it also ran `exec("php index.php wake-event <id> &")` from every request's
  * epilogue (spawnDetachedWakeRunner) and proc_open() for "command" wake
  * profiles (CommandWakeProvider), both for the wake_url path that anyone
  * could arm by registering with metadata.wake_url
@@ -119,7 +119,7 @@ function check(string $label, bool $ok, string $detail = ''): void
         echo "  ok   $label\n";
     } else {
         $fail++;
-        echo "  FAIL $label" . ($detail !== '' ? " — $detail" : '') . "\n";
+        echo "  FAIL $label" . ($detail !== '' ? ": $detail" : '') . "\n";
     }
 }
 

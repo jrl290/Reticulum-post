@@ -817,7 +817,7 @@ test('resource_compressed (§10.2, §10.10)', async () => {
     assert.equal(said[0].level, 'warn');
     assert.match(said[0].message, new RegExp(`a data Resource on link ${V.link_establishment.link_id} was refused: it is compressed`));
   }
-  // With a decompressor (James's decision is open), it is taken, checked and proved.
+  // With a decompressor (whether to add one is not decided), it is taken, checked and proved.
   {
     const decompress = async (payload, limit) => {
       assert.equal(new TextDecoder().decode(payload.subarray(0, 3)), 'BZh');

@@ -11,8 +11,8 @@ declare(strict_types=1);
  * through runInterfaceRequestPrelude(). That works only for as long as every
  * endpoint carrying traffic actually calls it.
  *
- * On 2026-08-30 one did not. /v1/wake went straight into exchangeWithPhpPeer()
- * — pulling packets from the peer, writing rows, appending to error_log — with
+ * On 2026-08-30 one did not. /v1/wake went straight into exchangeWithPhpPeer(),
+ * pulling packets from the peer, writing rows, appending to error_log, with
  * no prelude anywhere in the handler. selectivesubconscious.com serves wakes and
  * nothing else (8,662 wakes and zero exchanges in the live access log), so it
  * ran no maintenance at all for 12.8 days: no TTL expiry, no log trim, no budget
@@ -20,7 +20,7 @@ declare(strict_types=1);
  * pages against a 1 GB account quota and a 93 MB error_log, while its own budget
  * cheerfully reported 135 MB of 300 MB.
  *
- * The node was not idle, which is why this went unnoticed — it was busy on the
+ * The node was not idle, which is why this went unnoticed: it was busy on the
  * one endpoint nobody had wired up. That is a whole class of bug, not one miss,
  * so this test asserts the invariant over every ingest endpoint rather than
  * over the one that broke.
@@ -87,7 +87,7 @@ foreach ($ingestRoutes as $route) {
     $body = $handlerBody($route);
 
     if ($body === null) {
-        $failures[] = "{$route}: no handler found in index.php — if the route was "
+        $failures[] = "{$route}: no handler found in index.php; if the route was "
             . 'renamed, rename it here too rather than deleting the assertion';
         continue;
     }
@@ -106,7 +106,7 @@ $prelude = @file_get_contents($preludePath);
 if ($prelude === false) {
     $failures[] = 'cannot read request_http_api_helper_trait.php';
 } elseif (!str_contains($prelude, 'runMaintenance(')) {
-    $failures[] = 'runInterfaceRequestPrelude() no longer calls runMaintenance() — '
+    $failures[] = 'runInterfaceRequestPrelude() no longer calls runMaintenance(); '
         . 'the prelude is the only thing standing between this node and unbounded growth';
 }
 

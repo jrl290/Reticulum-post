@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace ReticulumPhp;
 
 /**
- * Request Runtime — project bootstrap and environment helpers.
+ * Request Runtime: project bootstrap and environment helpers.
  *
  * Reticulum-php is request-operated. Every HTTP request creates a fresh
  * Config + Storage instance. There are no persistent workers or connection
- * pools — the PDO connection is created per-request and destroyed when the
+ * pools: the PDO connection is created per-request and destroyed when the
  * request ends (PHP's request-scope lifecycle).
  *
  * Project root resolution:

@@ -58,7 +58,7 @@ The tests (`test/`) run on Node.js's built-in test runner and use only
 Node's built-in modules; `tools/vendor_noble.mjs` uses only Node's built-in
 modules too.
 
-A library added later (for example a bzip2 decompressor, should James decide
+A library added later (for example a bzip2 decompressor, if it is decided
 that the browser unpacks compressed Resources) must be under the MIT, ISC,
 BSD or Apache-2.0 licence, must not be derived from Reticulum or LXMF code,
 and is credited here with its licence text.

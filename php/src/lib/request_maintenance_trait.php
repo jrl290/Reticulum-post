@@ -9,7 +9,7 @@ use PDOException;
 use RuntimeException;
 
 /**
- * RequestMaintenanceTrait — cleanup and stale-data pruning.
+ * RequestMaintenanceTrait: cleanup and stale-data pruning.
  *
  * DEADLOCK CONTEXT
  * ================
@@ -63,7 +63,7 @@ use RuntimeException;
  *   9. path_entries          (independent)
  *  10. known_destinations    (independent)
  *  11. local_destinations    (independent)
- *  12. interfaces            (parent of many — DELETE LAST)
+ *  12. interfaces            (parent of many; DELETE LAST)
  *
  * interface_stale_after_seconds: How long an interface can be unseen before
  *   it's marked stale and its associated packets/paths are cleaned up.
@@ -79,14 +79,14 @@ use RuntimeException;
  *   packet history. Default: 86400 (24h). Pending packets are never expired.
  *
  * packet_storage_max_bytes: Maximum combined *payload* storage for
- *   inbound_packets and outbound_packets — the length of the base64 columns
+ *   inbound_packets and outbound_packets: the length of the base64 columns
  *   only. Inbound and acknowledged outbound history are removed oldest-first
  *   before pending outbound queue entries. Default: 300000000 (300 MB).
  *   Set to 0 to disable.
  *
  *   This is a cheap first line of defence, not the storage cap. Payload length
  *   ignores indexes, row overhead, and the batch/path/destination tables, and
- *   on retichat.com it under-reported the real footprint by more than 7x — 143
+ *   on retichat.com it under-reported the real footprint by more than 7x: 143
  *   MB of counted payload against 1053 MB of allocated tables. The cap that
  *   actually bounds disk is storage_max_bytes, enforced in Phase 11 by
  *   RequestStorageBudgetTrait.
@@ -150,7 +150,7 @@ trait RequestMaintenanceTrait
         );
 
         if (!$summary['lock_acquired'] && $backend === 'mysql') {
-            // Another process is already running maintenance. Skip — the
+            // Another process is already running maintenance. Skip: the
             // file-based rate limiter in the prelude will let us try again
             // in 2 seconds.
             return $summary;
@@ -174,7 +174,7 @@ trait RequestMaintenanceTrait
             // A local destination is only reachable while the interface it was
             // registered on is connected. If the row survives the interface,
             // deliverLocallyIfKnown() keeps choosing local delivery over the
-            // path entry and the traffic is black-holed — even after the
+            // path entry and the traffic is black-holed, even after the
             // destination reappears on another node.
             $summary['orphaned_local_destinations'] = $this->deleteOrphanedLocalDestinationsForStaleInterfaces(
                 $staleCutoff,
@@ -267,7 +267,7 @@ trait RequestMaintenanceTrait
             // when Phase 1/2 (correctly) reaped a dead peer interface, nothing
             // ever re-created it, and on 2026-08-17 that left selectiv with no
             // route to the mesh for 9 hours. Self-healing rides maintenance so
-            // it runs on ordinary request traffic — no scheduler — and is
+            // it runs on ordinary request traffic (no scheduler) and is
             // throttled through transport_state inside the call.
             $this->ensureConfiguredPeerSessions($now, $summary);
         } finally {
@@ -458,7 +458,7 @@ trait RequestMaintenanceTrait
         // answer a path request. Path entries live ~7 days, this history only
         // an hour, so purging purely on age strands the path entry pointing at
         // a row that no longer exists. processAcceptedPathRequest() then finds
-        // a known path but no announce to send, and answers nothing — for the
+        // a known path but no announce to send, and answers nothing for the
         // remaining week of that entry's life. Python keeps the path table and
         // its packet cache together and treats a missing packet as an error
         // (Transport.py:2845), so keep the referenced rows.
@@ -488,8 +488,8 @@ trait RequestMaintenanceTrait
 
         // A packet that was never acked is not exempt from the TTL. Until
         // 2026-09-22 only acked packets expired, so anything queued for an
-        // interface that went offline and never came back — a closed browser
-        // tab, a bridge that was replaced — stayed forever: retichat.com held
+        // interface that went offline and never came back (a closed browser
+        // tab, a bridge that was replaced) stayed forever: retichat.com held
         // 512 such rows for offline interfaces, and 5 for interfaces
         // maintenance had already deleted. The TTL is the same one; a
         // packet nobody collected in a day is as dead as one they acked a day
@@ -893,9 +893,9 @@ trait RequestMaintenanceTrait
         $totalDeleted = 0;
 
         // MySQL: DELETE ... ORDER BY ... LIMIT batchSize
-        // SQLite: DELETE ... (no ORDER BY or LIMIT — single-writer serialization)
+        // SQLite: DELETE ... (no ORDER BY or LIMIT; single-writer serialization)
         $limitClause = $backend === 'mysql' ? " LIMIT {$batchSize}" : '';
-        // Strip ORDER BY for SQLite — SQLite doesn't support ORDER BY in DELETE
+        // Strip ORDER BY for SQLite: SQLite doesn't support ORDER BY in DELETE
         if ($backend === 'sqlite') {
             $whereClause = preg_replace('/\s+ORDER\s+BY\s+\S+(\s+(ASC|DESC))?\s*$/i', '', $whereClause);
         }

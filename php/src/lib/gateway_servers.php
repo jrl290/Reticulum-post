@@ -7,13 +7,10 @@ namespace ReticulumPhp;
 /**
  * The servers every Retichat should connect to first.
  *
- * James, 2026-11-28: "Or otherwise we set up our own daemon that just tracks
- * the servers every Retichat should connect to first", and then "The
- * gateway's list". The house gateway's rnsd keeps the public servers it is
- * connected to and that have worked (Reticulum-rust's
- * storage/discovery/working_interfaces). A phone on one of them reaches our
- * node through the gateway in one step, where a route through some other
- * server can go stale.
+ * The house gateway's rnsd keeps the public servers it is connected to and
+ * that have worked (Reticulum-rust's storage/discovery/working_interfaces).
+ * A phone on one of them reaches our node through the gateway in one step,
+ * where a route through some other server can go stale.
  *
  * The gateway's bridge sends the list as `servers` in an exchange at every
  * registration and whenever the list changes. The node stores it only from a

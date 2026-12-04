@@ -506,7 +506,7 @@ trait RequestRelayRoutingTrait
         // Standard RNS split-horizon (Transport.py line 1927):
         // Announces arriving from a MODE_GATEWAY interface represent
         // remote peers and must not be relayed to other gateway
-        // interfaces — only to MODE_ACCESS_POINT and MODE_FULL.
+        // interfaces, only to MODE_ACCESS_POINT and MODE_FULL.
         if ((int) ($packet['packet_type'] ?? -1) === 1 && $this->isGatewayMode($sourceInterfaceId)) {
             $targets = array_values(array_filter($targets, function (string $targetId): bool {
                 return !$this->isGatewayMode($targetId);
@@ -552,7 +552,7 @@ trait RequestRelayRoutingTrait
      *
      * Standard RNS split-horizon: announces arriving from a MODE_GATEWAY
      * interface represent remote peers and must not be relayed to other
-     * MODE_GATEWAY interfaces — only to MODE_ACCESS_POINT and MODE_FULL.
+     * MODE_GATEWAY interfaces, only to MODE_ACCESS_POINT and MODE_FULL.
      *
      * Reference: RNS Python, PostInterface.py lines 96-108 and
      * Transport.py line 1927.
@@ -828,8 +828,8 @@ trait RequestRelayRoutingTrait
      *
      * A LINKCLOSE (context 0xFC) is relayed like any other link packet and
      * leaves the entry in place. Upstream does not act on it at a transport
-     * node - the packet is encrypted for the link's endpoints and cannot be
-     * trusted here - and the entry simply ages out after LINK_TIMEOUT
+     * node (the packet is encrypted for the link's endpoints and cannot be
+     * trusted here), and the entry ages out after LINK_TIMEOUT
      * (Transport.py:879), as link_transport_entries rows do after
      * link_transport_ttl_seconds in maintenance.
      */
@@ -900,7 +900,7 @@ trait RequestRelayRoutingTrait
             return null;
         }
 
-        // Exact hop matching — aligns with Python Transport.py:1593-1617
+        // Exact hop matching, as in Python Transport.py:1593-1617
         // and Rust transport.rs:5125-5130 (directional hop match).
         // See HOPS.md §5 Bug #4.
         $remOk = $observedHops === $remainingHops;
@@ -986,7 +986,7 @@ trait RequestRelayRoutingTrait
      * The inbound handler (RequestInboundBatchTrait) increments hops on
      * receipt, matching Python Transport.inbound() and Rust
      * transport.rs:4438. This function returns the post-inbound value
-     * directly — it no longer adds +1 as compensation.
+     * directly; it adds no +1 as compensation.
      *
      * See HOPS.md §4.3, §5 Bug #3.
      */

@@ -136,7 +136,7 @@ final class StorageBudgetHarness
     /** Drive the pruner with a footprint the SQLite file could never produce. */
     /**
      * Grow the database, then delete it back down, leaving pages on the
-     * freelist — SQLite's equivalent of InnoDB's data_free. The node never
+     * freelist, SQLite's equivalent of InnoDB's data_free. The node never
      * returns them to the filesystem (the next insert reuses them), and the
      * host still bills them, so the footprint has to be able to see them.
      */
@@ -250,8 +250,8 @@ check(0, $summary['storage_pruned']['outbound_packets_pending'] ?? 0, 'pending o
 check(100, $harness->count('outbound_packets'), 'no pending outbound row is removed');
 
 // ── 5. Acknowledged outbound is pruned before pending outbound ─────────
-// Both tiers are eligible — the pending rows are older than their 24h ceiling
-// too — but the overage is small enough for tier 2 to cover alone, so tier 5
+// Both tiers are eligible (the pending rows are older than their 24h ceiling
+// too), but the overage is small enough for tier 2 to cover alone, so tier 5
 // must never be reached.
 $harness = new StorageBudgetHarness();
 for ($id = 1; $id <= 100; $id++) {
@@ -347,8 +347,8 @@ check(true, $remaining >= 90, 'storage_prune_max_rows_per_pass bounds a single p
 // ── 11. Reclaim targeting on both backends ─────────────────────────────
 // MySQL reports free space per table; SQLite has one file and an empty
 // per_table map. SQLite is never reclaimed: the next insert reuses its freed
-// pages, and a VACUUM rewrites the whole file while every writer waits
-// (James, 2026-10-17). So however much is free, it has no targets.
+// pages, and a VACUUM rewrites the whole file while every writer waits.
+// So however much is free, it has no targets.
 $harness = new StorageBudgetHarness();
 check(
     ['outbound_packets'],
@@ -379,7 +379,7 @@ check(
 
 // A table well under the absolute threshold but mostly empty must still be
 // rebuilt, or it stays bloated forever. packet_hashes sat at 61.3 MB with
-// 41 MB free — 67% waste — permanently invisible to a 64 MB test.
+// 41 MB free (67% waste), permanently invisible to a 64 MB test.
 check(
     ['packet_hashes'],
     $harness->reclaimTargets([
@@ -405,7 +405,7 @@ check(
 // ── 12. information_schema column case ─────────────────────────────────
 // MySQL returns these column names upper-cased; PHP array keys are
 // case-sensitive and a missed key reads as null, not an error. That shipped a
-// footprint of zero bytes to production once — which reads as "database is
+// footprint of zero bytes to production once, which reads as "database is
 // empty" and quietly disables the cap. Reading must not depend on the case the
 // server happens to choose.
 $harness = new StorageBudgetHarness();
@@ -433,7 +433,7 @@ check(
 // total_bytes excluded database_free_bytes until 2026-08-30. With
 // innodb_file_per_table=1 those freed pages stay inside the .ibd files and are
 // still billed, so the cap was measuring rows while the host measured disk. On
-// selectivesubconscious.com the two read 135.9 MB and 1,068.9 MB — the budget
+// selectivesubconscious.com the two read 135.9 MB and 1,068.9 MB: the budget
 // saw a healthy node sitting on its entire 1 GB quota. Asserted here on SQLite,
 // where a freelist can actually be staged, because the identity is the point
 // and it is backend-independent.
@@ -472,7 +472,7 @@ $summary = $harness->enforce(1_000_000, footprint(500_000, 0, 5_000_000));
 check(
     [],
     $summary['storage_pruned'],
-    'free pages alone never trigger pruning — that is reclaim\'s job, not the pruner\'s'
+    'free pages alone never trigger pruning: that is reclaim\'s job, not the pruner\'s'
 );
 
 if ($failures > 0) {

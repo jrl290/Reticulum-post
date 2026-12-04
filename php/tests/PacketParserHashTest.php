@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * Tests for PacketParser::hashablePart() — the packet hash computation
+ * Tests for PacketParser::hashablePart(): the packet hash computation
  * MUST match Python (RNS.Packet) and JavaScript (packet.js) exactly.
  *
  * The hashable part is:
@@ -21,14 +21,13 @@ declare(strict_types=1);
  *
  * Test vectors:
  *   - Test 1: Real HEADER_2 traffic (verified against Python reference)
- *   - Test 2: Regression guard — verify offset=2 produces the old buggy value
+ *   - Test 2: Regression guard; verify offset=2 produces the old buggy value
  *   - Test 3: Synthetic HEADER_1
  *   - Test 4: Synthetic HEADER_2 (same payload as test 3, verifies transport_id stripping)
- *   - Test 5: Cross-check — HEADER_1 and HEADER_2 with same payload produce same hash
+ *   - Test 5: Cross-check; HEADER_1 and HEADER_2 with same payload produce same hash
  *
  * @see Reticulum-post/php/src/index.php :: PacketParser::hashablePart()
  * @see Retichat-js/lib/rns/packet.js :: getHashablePart()
- * @see DESIGN_PRINCIPLES.md
  */
 
 /**
@@ -56,7 +55,7 @@ function computeTruncatedHash(string $raw, int $headerType, int $flags): string
 
 /**
  * Simulate the BUGGY version (offset 2 for both HEADER_1 and HEADER_2).
- * This is what commit 92a7d48 deployed — used as a regression guard.
+ * This is what commit 92a7d48 deployed, used as a regression guard.
  */
 function computeTruncatedHashBuggy(string $raw, int $headerType, int $flags): string
 {
@@ -82,7 +81,7 @@ $tests[] = [
     'expected' => '753b9f4f8485338cdee865a977630fd6',
 ];
 
-// Test 2: Regression guard — verify the old buggy offset=2 produces
+// Test 2: Regression guard; verify the old buggy offset=2 produces
 // a DIFFERENT value for the same HEADER_2 packet.
 // Python-computed buggy value: ed150c024ef7225e87a784d05f7bcdab
 $tests[] = [
@@ -104,7 +103,7 @@ $tests[] = [
     'expected' => '87e49bf6d0be2cbe749c5a1308f6c66b',
 ];
 
-// Test 4: Synthetic HEADER_2 packet — same dest+ctx+payload as test 3,
+// Test 4: Synthetic HEADER_2 packet, same dest+ctx+payload as test 3,
 // but with a 16-byte transport_id inserted. The hash SHOULD be identical
 // to test 3 because the transport_id is stripped from the hashable part.
 // flags=0x4C (DATA, SINGLE, HEADER_2), hops=1,
@@ -117,12 +116,12 @@ $tests[] = [
     'expected' => '87e49bf6d0be2cbe749c5a1308f6c66b',
 ];
 
-// Test 5: Cross-check — HEADER_1 and HEADER_2 with identical post-header
+// Test 5: Cross-check; HEADER_1 and HEADER_2 with identical post-header
 // payload must produce the same hash. This proves the transport_id is
 // correctly stripped for HEADER_2.
 $tests[] = [
     'name' => 'Cross-check: HEADER_1 hash === HEADER_2 hash',
-    'headerType' => 0,  // not used directly — this is a meta-test
+    'headerType' => 0,  // not used directly: this is a meta-test
     'rawBase64' => '',
     'expected' => '',
     'meta' => true,
@@ -176,7 +175,7 @@ foreach ($tests as $i => $test) {
 
         // Regression guard: also verify it differs from the correct value
         if (!empty($test['mustNotEqual']) && $actual === $test['mustNotEqual']) {
-            echo "  ✗ $name: regression guard FAILED — buggy hash matches correct hash!\n";
+            echo "  ✗ $name: regression guard FAILED: buggy hash matches correct hash\n";
             echo "    buggy:  $actual\n";
             echo "    correct: {$test['mustNotEqual']}\n";
             $failed++;
@@ -184,7 +183,7 @@ foreach ($tests as $i => $test) {
         }
 
         if (!empty($test['mustNotEqual'])) {
-            // This is a regression guard test — success means it differs
+            // This is a regression guard test: success means it differs
             $match = ($actual === $expected);
         }
 
@@ -209,7 +208,7 @@ foreach ($tests as $i => $test) {
             $failed++;
         }
     } catch (\Throwable $e) {
-        echo "  ✗ {$test['name']}: exception — {$e->getMessage()}\n";
+        echo "  ✗ {$test['name']}: exception: {$e->getMessage()}\n";
         $failed++;
     }
 }
@@ -220,12 +219,12 @@ echo "\n" . str_repeat('=', 60) . "\n";
 echo "Results: $passed passed, $failed failed, " . count($tests) . " total\n";
 
 if ($failed > 0) {
-    echo "\n*** REGRESSION DETECTED — hashablePart() is broken! ***\n";
+    echo "\n*** REGRESSION DETECTED: hashablePart() is broken ***\n";
     echo "Check php/src/index.php :: PacketParser::hashablePart()\n";
     echo "HEADER_2 must use: substr(\$raw, self::DST_LEN + 2)  // offset 18\n";
     echo "HEADER_2 must NOT use: substr(\$raw, 2)               // BUG\n";
     exit(1);
 }
 
-echo "\n✓ All hashablePart() tests pass — HEADER_2 offset is correct (18).\n";
+echo "\n✓ All hashablePart() tests pass: HEADER_2 offset is correct (18).\n";
 exit(0);

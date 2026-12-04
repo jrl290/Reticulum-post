@@ -3,8 +3,7 @@
  * The servers every Retichat should connect to first (GatewayServers): the
  * gateway's bridge sends `servers` in an exchange, the node keeps them only
  * from a bridge whose registration the gateway's identity signed, and GET
- * /v1/servers serves the newest list (James, 2026-11-28: "The gateway's
- * list").
+ * /v1/servers serves the newest list.
  *
  * Three parts: the parser alone; the storage in process, with real signed
  * registrations for the gateway, a stranger and an unsigned bridge; and a
@@ -34,7 +33,7 @@ function check(string $label, bool $ok, string $detail = ''): void
         echo "  ok   $label\n";
     } else {
         $fail++;
-        echo "  FAIL $label" . ($detail !== '' ? " — $detail" : '') . "\n";
+        echo "  FAIL $label" . ($detail !== '' ? ": $detail" : '') . "\n";
     }
 }
 

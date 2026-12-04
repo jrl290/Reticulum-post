@@ -1,5 +1,5 @@
 """
-PostInterface — HTTP POST-based interface for Reticulum.
+PostInterface: HTTP POST-based interface for Reticulum.
 
 Connects a Reticulum transport node to a remote Reticulum-php node
 via HTTP exchange (the same protocol as rns_transport.php).
@@ -110,9 +110,9 @@ class PostInterface(Interface):
         # Read optional config with proper defaults
         self.HW_MTU = 500
         self.bitrate = 100_000_000
-        # Interface mode — uses the standard RNS mode enum.
-        #   MODE_FULL (1)     — endpoint: announces represent THIS node
-        #   MODE_GATEWAY (6)  — relay:   announces represent remote peers
+        # Interface mode: uses the standard RNS mode enum.
+        #   MODE_FULL (1)     endpoint: announces represent THIS node
+        #   MODE_GATEWAY (6)  relay:   announces represent remote peers
         # Sent to PHP router in metadata to control local_destination registration.
         mode_map = {
             "full":             RNS.Interfaces.Interface.Interface.MODE_FULL,
@@ -206,8 +206,8 @@ class PostInterface(Interface):
 
         A PostInterface constructed directly by application code never passes
         through Reticulum's interface loader, so nothing else establishes these.
-        Transport reads some of them with no hasattr() guard — ifac_size on
-        every inbound frame, announce_rate_target on every inbound announce —
+        Transport reads some of them with no hasattr() guard (ifac_size on
+        every inbound frame, announce_rate_target on every inbound announce),
         so the interface is not a valid Transport interface without them.
 
         For an interface built from a config file this runs first and
@@ -296,7 +296,7 @@ class PostInterface(Interface):
             self._peer_interface_id = secrets.token_hex(16)
             self._peer_session_token = secrets.token_hex(32)
 
-            # peer_url must be the base URL — the PHP node appends /v1/wake.
+            # peer_url must be the base URL: the PHP node appends /v1/wake.
             peer_url = self.wake_url.rstrip('/')
             if peer_url.endswith('/v1/wake'):
                 peer_url = peer_url[:-len('/v1/wake')]
@@ -334,7 +334,7 @@ class PostInterface(Interface):
 
         if self.wake_url:
             RNS.log(
-                f"PostInterface[{self.name}]: Peer handshake complete — "
+                f"PostInterface[{self.name}]: Peer handshake complete: "
                 f"we call them via {self._interface_id[:8]}..., "
                 f"they call us via {self._peer_interface_id[:8]}...",
                 RNS.LOG_NOTICE
@@ -449,8 +449,8 @@ class PostInterface(Interface):
             # link a poll-mode client opened to rfed's lxmf.propagation, rfed
             # waited one poll for the client to fetch its LRPROOF and a
             # second for the client's RTT packet to leave, and logged
-            # "link.establish succeeded after 6.17s" (DESIGN_PRINCIPLES §1,
-            # distro-pipeline stage 4). What the node holds for a poll-mode
+            # "link.establish succeeded after 6.17s" (a 5-second rule
+            # violation, in a staging run). What the node holds for a poll-mode
             # client still waits for its next poll.
             with self._wake_lock:
                 self._pending_wake = True
@@ -494,7 +494,7 @@ class PostInterface(Interface):
                     # Trigger an immediate exchange from the poll loop.
                     with iface._wake_lock:
                         iface._pending_wake = True
-                    RNS.log(f"PostInterface[{iface.name}]: Wake received from {waker_url} — queued immediate exchange", RNS.LOG_NOTICE)
+                    RNS.log(f"PostInterface[{iface.name}]: Wake received from {waker_url}; queued immediate exchange", RNS.LOG_NOTICE)
 
                 except Exception as e:
                     self.send_error(400)
@@ -539,7 +539,7 @@ class PostInterface(Interface):
         while self._running:
             now = time.time()
 
-            # Check for pending wake — trigger immediate exchange.
+            # Check for pending wake: trigger immediate exchange.
             with self._wake_lock:
                 triggered = self._pending_wake
                 self._pending_wake = False

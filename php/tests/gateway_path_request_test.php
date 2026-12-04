@@ -421,12 +421,12 @@ $pkt = makePathRequestPacket('dddddddddddddddddddddddddddddddd', [
 $rawB64 = makeRawBase64ForPacket($pkt);
 $pkt['normalized_raw_base64'] = $rawB64;
 
-// First request — should be forwarded
+// First request: should be forwarded
 [$status1, $reason1, $queued1] = $router->testProcessPathRequest('local_client_1', $rawB64, $pkt);
 assertEq('first request: status forwarded', 'forwarded', $status1);
 assertTrue('first request: queued > 0', $queued1 > 0);
 
-// Second request with same tag — should be ignored
+// Second request with same tag: should be ignored
 $router->outboundQueue = [];
 [$status2, $reason2, $queued2] = $router->testProcessPathRequest('local_client_1', $rawB64, $pkt);
 assertEq('second request: status ignored', 'ignored', $status2);
@@ -603,7 +603,7 @@ $router->pathTable[$requestedDest] = [
     'updated_at' => time(),
     'random_blobs_json' => '[]',
 ];
-// announceCache is empty — announceRawByPacketHash returns null
+// announceCache is empty: announceRawByPacketHash returns null
 
 $pkt = makePathRequestPacket($requestedDest);
 $rawB64 = makeRawBase64ForPacket($pkt);
@@ -613,7 +613,7 @@ $pkt['normalized_raw_base64'] = $rawB64;
 
 // A path entry outlives the announce it cached (days vs. an hour), so a
 // dangling reference is expected rather than exceptional. There is nothing to
-// answer with, so the request must fall through to discovery — answering
+// answer with, so the request must fall through to discovery: answering
 // nothing would black-hole every request for this destination until the entry
 // expired, which is what stranded rfed.distro.register for 99 minutes.
 assertEq('status is forwarded', 'forwarded', $status);

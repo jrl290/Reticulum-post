@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# write-build-stamp.sh <ref> <dir> — write <dir>/build.json naming the commit
+# write-build-stamp.sh <ref> <dir>: write <dir>/build.json naming the commit
 # that <ref> resolves to, for GET /health to publish as build.commit.
 #
 # deploy.sh calls this on the git-archive stage it is about to upload. The

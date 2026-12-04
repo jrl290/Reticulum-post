@@ -101,11 +101,11 @@ def main():
 
         missing = [a for a in REQUIRED_ATTRIBUTES if not hasattr(iface, a)]
         check(not missing, f"all {len(REQUIRED_ATTRIBUTES)} Transport-read attributes present"
-                           + (f" — missing {missing}" if missing else ""))
+                           + (f": missing {missing}" if missing else ""))
 
         not_callable = [m for m in REQUIRED_METHODS if not callable(getattr(iface, m, None))]
         check(not not_callable, f"all {len(REQUIRED_METHODS)} contract methods callable"
-                                + (f" — missing {not_callable}" if not_callable else ""))
+                                + (f": missing {not_callable}" if not_callable else ""))
 
         check(iface.mode == RNS.Interfaces.Interface.Interface.MODE_FULL,
               f"mode is MODE_FULL ({iface.mode})")

@@ -35,7 +35,7 @@ require_once $root . '/src/index.php';
 // every database that recorded the old version migrates again; then pin the
 // new pair here.
 const PINNED_SCHEMA_VERSION = 'gateway-servers-1';
-const PINNED_SCHEMA_TRAIT_MASKED_SHA1 = '4f13d503c0781b957d7b5682406553d7c78313c3';
+const PINNED_SCHEMA_TRAIT_MASKED_SHA1 = '5b72d94b5554ba37b5cae2e01efc40999f391785';
 
 $dir = sys_get_temp_dir() . '/reticulum-php-marker-test-' . bin2hex(random_bytes(4));
 mkdir($dir, 0775, true);

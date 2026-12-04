@@ -15,7 +15,7 @@
  * `exec("php index.php wake-event <id> &")` for each row, and that process
  * (or `php index.php once`) POSTed <wake_url>/v1/wake. So a registration could
  * make the node start a process per wake event and send requests to a URL of
- * the registrant's choosing. James decided on 2026-10-04 that the PHP node
+ * the registrant's choosing. So the PHP node
  * starts no process except the storage reclaim.
  *
  * WHAT THIS PINS
@@ -109,7 +109,7 @@ function check(string $label, bool $ok, string $detail = ''): void
         echo "  ok   $label\n";
     } else {
         $fail++;
-        echo "  FAIL $label" . ($detail !== '' ? " — $detail" : '') . "\n";
+        echo "  FAIL $label" . ($detail !== '' ? ": $detail" : '') . "\n";
     }
 }
 

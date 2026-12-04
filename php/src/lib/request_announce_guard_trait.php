@@ -7,7 +7,7 @@ namespace ReticulumPhp;
 use PDO;
 
 /**
- * RequestAnnounceGuardTrait — archive/REGISTRATION-STAGE1.md §9: which announces a
+ * RequestAnnounceGuardTrait (archive/REGISTRATION-STAGE1.md §9): which announces a
  * browser row may carry.
  *
  *   I        = SHA-256(the announce's public key)[:16]

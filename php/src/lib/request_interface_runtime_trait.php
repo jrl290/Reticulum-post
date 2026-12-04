@@ -16,7 +16,7 @@ use PDO;
 
 trait RequestInterfaceRuntimeTrait
 {
-    /** @var array<string, array> In-memory cache for interfaceMetadata() — avoids
+    /** @var array<string, array> In-memory cache for interfaceMetadata(): avoids
      *  repeated SELECTs for the same interface within a single request. Called
      *  per-packet in eligibleOutboundPackets (N queries for N packets). */
     private array $metadataCache = [];

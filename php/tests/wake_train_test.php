@@ -1,11 +1,11 @@
 <?php
 /**
  * A wake is a ping. One is outstanding at a time, and the peer's exchange
- * answers it (James, 2026-10-19: "there should be a queue with a limit of
- * one behind the active wake response ... another train should just come
- * up directly behind it. No need to resend the wake", and "if there are
- * packets still waiting after idle for more than 5 seconds, it can ping
- * again. After that, exponential backoff").
+ * answers it: behind the wake whose exchange is under way there is a queue
+ * with a limit of one, the next train comes up directly behind it, and the
+ * wake is not sent again. If packets are still waiting after the peer has
+ * been idle for more than 5 seconds, it can ping again, and after that with
+ * exponential backoff.
  *
  * Until 2026-10-19 dispatchWakes() woke a peer at most once per
  * min_wake_interval_ms, comparing whole seconds of time(). A packet queued

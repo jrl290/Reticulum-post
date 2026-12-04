@@ -32,16 +32,16 @@ await link.close();
 
 - **One thing at a time, in order.** Every change of state runs in one queue
   per endpoint, in arrival order: packets received, calls from the
-  application, and timers (DESIGN_PRINCIPLES §5). So packets reach the
+  application, and timers. So packets reach the
   interface in the order the application sent them. Methods that change
   state return promises that settle when their step has run.
 - **Nothing waits on the application.** Events are delivered to listeners,
   which are never awaited. Request handlers and Resource judges run outside
   the queue and may call back into the library.
 - **Outcomes come from events.** Opening a link returns the Link at once;
-  `established`, `up` and `closed` give the outcome (DESIGN_PRINCIPLES §7).
+  `established`, `up` and `closed` give the outcome; nothing blocks waiting for it.
   Waits in the library are ceilings from the description, not expectations.
-- **§1 watches log; they decide nothing (§2.7).** A link coming up, a path
+- **The 5-second watches log; they decide nothing (§2.7).** A link coming up, a path
   request answered, a packet proved (one whose proof is awaited), a
   request's response beginning, and a transfer moving: each watch logs
   `DESIGN_PRINCIPLES §1 violation: ...` once, at the moment 5 seconds have

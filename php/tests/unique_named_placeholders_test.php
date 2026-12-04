@@ -1,13 +1,13 @@
 <?php
 declare(strict_types=1);
 /**
- * REGRESSION GUARD — no prepared statement may use a named placeholder twice.
+ * REGRESSION GUARD: no prepared statement may use a named placeholder twice.
  *
  * Production runs MySQL with native prepared statements
  * (database.php: PDO::ATTR_EMULATE_PREPARES = false). MySQL rejects a query
  * that binds the same named placeholder in two places with
- * SQLSTATE[HY093] "Invalid parameter number". SQLite — which every test here
- * uses — accepts it. On 2026-09-23 linkTransportEntries() shipped with
+ * SQLSTATE[HY093] "Invalid parameter number". SQLite (which every test here
+ * uses) accepts it. On 2026-09-23 linkTransportEntries() shipped with
  * ":active_after" twice: the suite was green, both nodes were deployed and
  * hash-verified, and from then on every link packet from a browser died in
  * the inbound batch with that exception, so no browser could talk to rfed.
@@ -358,7 +358,7 @@ final class PlaceholderScanner
     }
 
     /**
-     * (b): the texts $var can hold at token $p — from the nearest `$var =`
+     * (b): the texts $var can hold at token $p: from the nearest `$var =`
      * or foreach binding it before $p in the same function (or at top level),
      * with every `$var .=` between that and $p applied. Null when there is
      * neither.

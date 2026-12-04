@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# verify-deploy.sh — does each live node match a given git ref?
+# verify-deploy.sh: does each live node match a given git ref?
 #
 # Answers, in about five seconds, the question that today took an hour of
 # hand-diffing: "is production actually running what I think it is?"
@@ -112,7 +112,7 @@ verify_node() {
     # Stream the blob straight into md5. Never round-trip file bytes through a
     # shell variable: $(...) strips every trailing newline, so a file that ends
     # in one hashes differently from the identical bytes on the node and every
-    # file reports as drifted — which is exactly as useless as no check at all.
+    # file reports as drifted, which is as useless as no check at all.
     local lhash
     lhash="$(git -C "$REPO_DIR" show "${REF}:${SRC_PREFIX}/${rpath}" 2>/dev/null | md5_stdin)"
 
@@ -159,7 +159,7 @@ fi
 
 # Zero files checked is not a pass. Without deploy.env sourced every node is
 # skipped and this used to print a green "every node matches HEAD (0 files
-# checked)" — a verification that verified nothing, reported as success.
+# checked)": a verification that verified nothing, reported as success.
 if [[ $checked_total -eq 0 ]]; then
   echo "${RED}✗ no files were checked — source deploy.env (RETICHAT_SSH_HOST / SELECTIV_SSH_HOST) first${NC}"
   exit 2

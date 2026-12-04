@@ -31,7 +31,7 @@ eval('final class WakeTlsProbe {
 
 $failures = 0;
 $check = function (bool $ok, string $what, string $detail = '') use (&$failures): void {
-    echo ($ok ? "ok   " : "FAIL ") . $what . ($ok || $detail === '' ? '' : " — {$detail}") . "\n";
+    echo ($ok ? "ok   " : "FAIL ") . $what . ($ok || $detail === '' ? '' : ": {$detail}") . "\n";
     if (!$ok) { $failures++; }
 };
 

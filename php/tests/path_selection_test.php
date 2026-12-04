@@ -49,7 +49,7 @@ function assertTrue(string $label, bool $condition): void
 }
 
 // ══════════════════════════════════════════════════════════════════════════
-// Test 1: Shorter path replaces longer (blob already seen) — THE REGRESSION
+// Test 1: Shorter path replaces longer (blob already seen): THE REGRESSION
 // ══════════════════════════════════════════════════════════════════════════
 
 echo "\n── Test 1: Shorter path replaces longer (blob seen) ──\n";
@@ -132,7 +132,7 @@ seedPath($r3, $destHex, 6, '05fea3e6gateway00000000000000', $blobHex);
 $row = $r3->test_pathEntry($destHex);
 assertTrue('initial: gateway path seeded', $row !== null && (int) $row['hops'] === 6);
 
-// Now the peer path (2 hops, same blob) arrives — this is the fix.
+// Now the peer path (2 hops, same blob) arrives; this is the fix.
 $packet = mkPacket([
     'hops' => 2,
     'destination_hash_hex' => $destHex,

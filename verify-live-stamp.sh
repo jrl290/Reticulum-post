@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# verify-live-stamp.sh — which commit does each node say it runs? No credentials.
+# verify-live-stamp.sh: which commit does each node say it runs? No credentials.
 #
 #   ./verify-live-stamp.sh                     # both nodes vs HEAD
 #   ./verify-live-stamp.sh 84e72ba             # ...vs a specific ref

@@ -8,7 +8,7 @@ use PDO;
 use PDOException;
 
 /**
- * RequestSchemaTrait — idempotent schema migration.
+ * RequestSchemaTrait: idempotent schema migration.
  *
  * Run on every /v1/initialize. Brings the database schema up to date
  * regardless of what state it's in:
@@ -29,7 +29,7 @@ trait RequestSchemaTrait
      *
      * Until 2026-09-24 migrate() ran inside every request: ~20 CREATE TABLE
      * IF NOT EXISTS, 24 CREATE INDEX attempts that each fail with "duplicate
-     * key" on MySQL, plus column and primary-key probes — about 60 statements
+     * key" on MySQL, plus column and primary-key probes: about 60 statements
      * per request before any packet was touched, ~800 plain SELECTs a second
      * on retichat.com. The version is kept in a one-row table inside the
      * database itself, so a recreated or restored database (staging wipes
@@ -601,7 +601,7 @@ trait RequestSchemaTrait
      * table that already existed keeps whatever type it was created with, and
      * ensureColumns() only adds columns that are missing. Both production
      * nodes had INT counters; the bridge interface's rx_bytes sat at exactly
-     * 2147483647 — MySQL clamps on overflow — so the counter had been lying
+     * 2147483647 (MySQL clamps on overflow), so the counter had been lying
      * for weeks. MySQL only: SQLite INTEGER is already 64-bit.
      */
     /** @return array<string,true> column name => true, empty if the table is missing */

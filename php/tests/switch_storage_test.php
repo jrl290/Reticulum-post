@@ -1,8 +1,8 @@
 <?php
 /**
  * `php index.php switch-storage` moves a node's config to a fresh SQLite
- * database under Swoole (retichat.com, James 2026-10-18: "no data needs to
- * be transferred", and "Make sure we are installed as a Passenger service").
+ * database under Swoole (retichat.com): no data is transferred, and the node
+ * is installed as a Passenger service.
  *
  * (a) rewrite() sets [storage] backend and sqlite_path and [swoole]
  *     enable_swoole and changes no other line: in place where the key is,
@@ -36,7 +36,7 @@ function check(string $label, bool $ok, string $detail = ''): void
         echo "  ok   {$label}\n";
     } else {
         $fail++;
-        echo "  FAIL {$label}" . ($detail === '' ? '' : " — {$detail}") . "\n";
+        echo "  FAIL {$label}" . ($detail === '' ? '' : ": {$detail}") . "\n";
     }
 }
 

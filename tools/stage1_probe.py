@@ -29,7 +29,7 @@ order:
 Each run re-binds the same two rows: identity 1's signed row, and identity
 2's legacy row. Every request is timed from send to answer and printed with
 its milliseconds; no token is ever printed. No request is cut off and none is
-sent again: an answer later than 5 s is reported (DESIGN_PRINCIPLES.md §1)
+sent again: an answer later than 5 s is reported (the 5-second rule)
 and still checked. It exits 1, naming the step, if a check failed or an
 answer came after 5 s, and 2 if it could not start. After a failed check it
 still says goodbye to the sessions it holds.
@@ -57,7 +57,7 @@ import registration_vectors as rv  # noqa: E402  (exits 2 when RNS is not import
 import RNS  # noqa: E402
 
 IDENTITY_DIR = os.path.expanduser("~/.reticulum-post-probe")
-ANSWER_WITHIN_S = 5.0  # DESIGN_PRINCIPLES.md §1
+ANSWER_WITHIN_S = 5.0  # the 5-second rule: an answer later than this is a fault
 NAME = "Stage 1 probe"
 METADATA = {"client": "rns-js", "implementation": "stage1_probe", "mode": 1}
 HEX32 = re.compile(r"[0-9a-f]{32}")
@@ -134,7 +134,7 @@ class Probe:
         # A request still unanswered 5 s after it was sent is said then, once;
         # the watch decides nothing and ends at the answer.
         watch = threading.Timer(ANSWER_WITHIN_S, lambda: print(
-            "  ...  %2d %s: no answer 5 s after it was sent (DESIGN_PRINCIPLES.md §1)" % (step, label), flush=True))
+            "  ...  %2d %s: no answer 5 s after it was sent (the 5-second rule)" % (step, label), flush=True))
         watch.daemon = True
         sent = time.monotonic()
         watch.start()
@@ -151,9 +151,9 @@ class Probe:
             conn.close()
         ms = (time.monotonic() - sent) * 1000.0
         self.slowest_ms = max(self.slowest_ms, ms)
-        if ms > ANSWER_WITHIN_S * 1000.0:  # NEVER REMOVE EVER — see DESIGN_PRINCIPLES.md §1
+        if ms > ANSWER_WITHIN_S * 1000.0:  # NEVER REMOVE EVER: an answer later than 5 s is a fault, reported here
             self.late.append("%d %s (%.0f ms)" % (step, label, ms))
-            print("  §1   %2d %s: answered after %.0f ms, over 5 s" % (step, label, ms), flush=True)
+            print("  late %2d %s: answered after %.0f ms, over 5 s" % (step, label, ms), flush=True)
         try:
             parsed = json.loads(raw.decode("utf-8")) if status is not None else None
         except (UnicodeDecodeError, ValueError):
@@ -342,10 +342,10 @@ def main():
         probe.leave()
         print("FAIL: step %s" % failed)
         if probe.late:
-            print("      and answers after 5 s (DESIGN_PRINCIPLES.md §1): " + "; ".join(probe.late))
+            print("      and answers after 5 s (the 5-second rule): " + "; ".join(probe.late))
         return 1
     if probe.late:
-        print("FAIL: answers after 5 s (DESIGN_PRINCIPLES.md §1): " + "; ".join(probe.late))
+        print("FAIL: answers after 5 s (the 5-second rule): " + "; ".join(probe.late))
         return 1
     print("PASS: %d requests, every answer within 5 s (slowest %.0f ms)" % (probe.steps, probe.slowest_ms))
     return 0

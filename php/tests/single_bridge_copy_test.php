@@ -18,7 +18,7 @@ declare(strict_types=1);
  * Nothing pointed at which one was authoritative. The README said the bridge
  * "lives in python/" while python/ held two different versions of it. Any fix
  * had a one-in-three chance of landing in a file nothing loads, and any diff
- * against the wrong copy showed phantom regressions — the newest copy looked
+ * against the wrong copy showed phantom regressions: the newest copy looked
  * like it had *lost* a PROOF hop fix, when in fact it had generalised that fix
  * to every link packet.
  *
@@ -37,7 +37,7 @@ $canonicalReal = $root . '/python/RNS/Interfaces/PostInterface.py';
 $failures = [];
 
 if (!is_file($canonicalReal)) {
-    $failures[] = 'python/RNS/Interfaces/PostInterface.py is missing — it is the '
+    $failures[] = 'python/RNS/Interfaces/PostInterface.py is missing; it is the '
         . 'one maintained copy of the bridge (see python/README.md)';
 }
 
@@ -64,7 +64,7 @@ if (count($tracked) > 1) {
         . 'it, not copy it.';
 } elseif (count($tracked) === 1 && $tracked[0] !== 'python/RNS/Interfaces/PostInterface.py') {
     $failures[] = sprintf(
-        'the single tracked copy is %s, expected python/RNS/Interfaces/PostInterface.py — '
+        'the single tracked copy is %s, expected python/RNS/Interfaces/PostInterface.py; '
         . 'update python/README.md and this test if the canonical location moved',
         $tracked[0]
     );
@@ -74,7 +74,7 @@ if (count($tracked) > 1) {
 // whole problem.
 $readme = $root . '/python/README.md';
 if (!is_file($readme)) {
-    $failures[] = 'python/README.md is missing — it names the canonical copy';
+    $failures[] = 'python/README.md is missing; it names the canonical copy';
 } else {
     $text = file_get_contents($readme);
     if (!str_contains($text, 'python/RNS/Interfaces/PostInterface.py')) {

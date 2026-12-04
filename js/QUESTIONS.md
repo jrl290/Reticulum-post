@@ -73,7 +73,7 @@ the library already did.*
 packed request or response (a packet's plaintext, or a Resource's `d`).
 *As the library already did.*
 
-**Q14. DESIGN_PRINCIPLES §1 on other sends.** Answered in `db8b4eb`, a new
+**Q14. The 5-second rule on other sends.** Answered in `db8b4eb`, a new
 §2.7: five watches (a link coming up, a path request answered, a packet
 proved, a request's response beginning, a transfer moving), each logging
 once at the moment 5 seconds pass without what it waits for, only on a fast
@@ -98,13 +98,13 @@ them.*
 
 ## Settled without a question
 
-**Compressed Resources.** James no longer needs to decide: stock LXMF 1.1.1
+**Compressed Resources.** No decision is needed any more: stock LXMF 1.1.1
 does not compress messages for the browser, and §10.10 (`0421354`) now says
 which compressed Resources can still reach it (a large, compressible response
 from a request handler that was not registered without compression, such as
 the RFed node's). *The browser keeps refusing them (`07`), and now says each
 refusal once, naming the link and, for a response, the request it answers
-(James's rule that a dropped packet never goes unnoticed). The place for
+(a dropped packet never goes unnoticed). The place for
 decompression stays: an `Endpoint` made with a `decompress(bytes, limit)`
 function would take them, unpack them (at most 64 MiB) and check the result
 against the Resource hash; a test plays that path with a stand-in.*

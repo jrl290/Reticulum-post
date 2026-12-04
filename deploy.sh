@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# deploy.sh — the only supported way to move PHP source onto a live node.
+# deploy.sh: the only supported way to move PHP source onto a live node.
 #
 #   ./deploy.sh                  # deploy HEAD to both nodes
 #   ./deploy.sh HEAD retichat    # ...to one node
@@ -9,22 +9,22 @@
 # WHAT THIS EXISTS TO PREVENT
 # ===========================
 # On 2026-08-17 the working tree here held a copy of five lib files that was
-# HEAD with the newest commit's fixes surgically removed — content that was in
+# HEAD minus the newest commit's fixes: content that was in
 # no commit and on no server. `scp`ing that tree would have silently reverted
 # the last_seen_at staleness fix, the orphaned-local-destination cleanup and
 # the path-request throttle on a live node.
 #
-# Three of the repo's own tests fail instantly against those files. The defence
+# Three of the repo's own tests fail at once against those files. The defence
 # was already written; nothing ran it. So this script's whole job is to make the
 # checks unskippable and to deploy from git rather than from the filesystem:
 #
-#   1. refuse a dirty working tree      — you cannot ship what isn't committed
-#   2. run the test suite               — and refuse on any failure
-#   3. deploy from `git archive <ref>`  — never from the working directory
-#   4. lint on every node, then swap    — never a half-uploaded release live;
+#   1. refuse a dirty working tree: you cannot ship what isn't committed
+#   2. run the test suite, and refuse on any failure
+#   3. deploy from `git archive <ref>`, never from the working directory
+#   4. lint on every node, then swap: never a half-uploaded release live;
 #      never onto a node that runs a commit the ref lacks, and with the
 #      release's schema built on every node before any swap
-#   5. hash-verify every node afterward — proof, not hope
+#   5. hash-verify every node afterward: proof, not hope
 #   6. only then stamp each node with the commit it runs
 #
 # NO NODE RUNS A MIX OF TWO RELEASES
@@ -36,14 +36,14 @@
 # once live; and a file the ref had deleted stayed on the node for good. Now
 # code reaches the nodes in two phases:
 #
-#   stage — every node receives the ref's *.php and lib/*.php in a fresh
+#   stage:  every node receives the ref's *.php and lib/*.php in a fresh
 #           ~/reticulum-incoming, outside the web root, and lints them with
 #           its own php -l, together with every php file the node keeps in the
 #           live directory that the ref does not replace or retire (config.php,
 #           _test.php, a local tool): the files the live lint after the swap
 #           will meet. If any file fails on any node the deploy stops there,
 #           with nothing changed live on any node, stamps included.
-#   swap  — then, node by node, the rollback copy is refreshed, and ONE ssh
+#   swap:   then, node by node, the rollback copy is refreshed, and ONE ssh
 #           command checks it, clears the stamp, mv's every incoming file over
 #           its live name (lib/ first, so a request that meets a new entry
 #           point meets the whole new lib/; each rename is atomic and the set

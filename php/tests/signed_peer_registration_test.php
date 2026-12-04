@@ -1,8 +1,8 @@
 <?php
 /**
  * A bidirectional peer and a poll-mode gateway sign the registration every
- * client already sends. James, 2026-10-16: "The gateway should use the same
- * negotiation as any other bidirectional peer."
+ * client already sends: the gateway uses the same negotiation as any other
+ * bidirectional peer.
  *
  * Stage 1 (archive/REGISTRATION-STAGE1.md) let only a browser (client rns-js) sign: a
  * signed reticulum-php or rns-post-interface got 400 unknown_client, and an

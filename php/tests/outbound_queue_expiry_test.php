@@ -1,10 +1,10 @@
 <?php
 /**
- * outbound_queue_expiry_test.php — packets nobody will ever collect do not stay.
+ * outbound_queue_expiry_test.php: packets nobody will ever collect do not stay.
  *
  * Until 2026-09-22 Phase 5 expired only ACKED outbound packets. A packet
- * queued for an interface that went offline and never returned — a closed
- * browser tab, a replaced bridge — was never acked, so it was never expired:
+ * queued for an interface that went offline and never returned (a closed
+ * browser tab, a replaced bridge) was never acked, so it was never expired:
  * retichat.com held 512 of them for offline interfaces, 7 hours old, and 5
  * for interfaces maintenance had already deleted. Both classes now go: unacked
  * rows after the same outbound TTL, orphans (no interface row) at once.

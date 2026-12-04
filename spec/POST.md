@@ -28,10 +28,6 @@ The same file also pins parts of the design record
 (canonical peer URLs, the gateway's wake-URL confirm, a PHP peer's signing
 identity), and its `rule` fields cite that record's sections.
 
-Several of the rules below come from DESIGN_PRINCIPLES, the engineering rules
-of the workspace this repository is built in. Each one used here is stated in
-full where it applies.
-
 ## 1. Words
 
 | Word | Meaning |
@@ -489,7 +485,7 @@ The node looks for rows to wake at the end of every exchange and poll it
 handles (the wake pass). It has no timer: a wake that may go "after 5 s"
 goes with the first such request after the 5 s.
 
-**One ping at a time** (James, 2026-10-19). A row has at most one wake
+**One ping at a time.** A row has at most one wake
 outstanding:
 
 - packets queued while it is out need none: they go in the exchange it
@@ -597,8 +593,7 @@ A client answers `401` by registering again (§14).
 A signed row's token changes only by a signed re-bind, which remembers the
 token it replaced. A goodbye keeps the token, a signed row is never removed by
 another's registration, and interface ids are never reused. So any token on a
-signed row other than its current one was superseded, or forged: newest wins
-(James, 2026-10-04).
+signed row other than its current one was superseded, or forged: newest wins.
 
 ```
 409 {"error": "session_superseded",
@@ -641,8 +636,8 @@ after a backoff: 2 s after the first failure in a row, doubling, up to 5
 minutes, reset by an exchange that works. A `401` or `403` on an exchange is a
 lost session: it registers again at once, or on the backoff if that session
 never carried an exchange. It also sends the gateway's servers (§11).
-(DESIGN_PRINCIPLES §3 forbids retries; this backoff is the exception James
-decided on 2026-10-03, for the gateway's registration only.)
+(A failed operation is otherwise reported, not retried; this backoff is an
+exception, for the gateway's registration only.)
 
 **The Python PostInterface** (`python/`) registers unsigned, once, when rnsd
 starts. In wake mode it listens for wakes on
@@ -706,8 +701,7 @@ while, and churning its credentials would break exchanges in flight.
 
 The house gateway's rnsd keeps the public Reticulum servers it is connected
 to and that have worked. A phone connected to one of those reaches the node
-through the gateway in one step, so the apps connect to them first (James,
-2026-11-28: "The gateway's list").
+through the gateway in one step, so the apps connect to them first.
 
 **Sending it.** The gateway's bridge adds `servers` to an exchange after each
 registration and whenever its list changes, until an exchange that carried it
@@ -824,9 +818,9 @@ in milliseconds, `-`, and a count, and is sent only with packets.
 it cannot take it: one longer than `max_packet_bytes` (the node would refuse
 the whole upload with it), and any handed over while the interface is down or
 stopped. The send fails at once, saying why, and nothing of the packet goes
-out, so the caller knows at once that it never left. (DESIGN_PRINCIPLES §3: an
-upload that never left the device is not a failed upload; it goes when an
-interface is up again.)
+out, so the caller knows at once that it never left. (An upload that never
+left the device is not a failed upload; it goes when an interface is up
+again.)
 
 **Lost packets.** A packet the interface has taken but that will never leave is
 reported to the browser's Reticulum stack as lost, by its full packet hash, so
@@ -853,9 +847,9 @@ success, an exchange or a registration, sets it back to 2 s. A 4xx this file
 does not list counts as such a failure on an exchange, and stops the browser
 on a challenge or registration. An `online`, `visible` or `pageshow` event of
 the page makes the next attempt at once, without resetting the backoff. While
-it lasts, the browser shows itself offline. (DESIGN_PRINCIPLES §3 forbids
-retries; this backoff is the exception James decided on 2026-10-14: "Any
-success resets it".)
+it lasts, the browser shows itself offline. (A failed operation is otherwise
+reported, not retried; this backoff is an exception, for the browser's
+connection to its node only.)
 
 **Session lost.** On `401` the browser reports that exchange's packets lost
 and registers again at once, with no backoff: a `401` is an answer, not a
@@ -878,9 +872,10 @@ or an explicit reconnect:
 When it stops, the browser first takes its stopped state, then reports itself
 down if it had not, then says why once.
 
-**The answer watch** (DESIGN_PRINCIPLES §1, the 5-second rule). Every
-challenge, registration and exchange is timed from its send to its answer. An
-answer later than 5 seconds is logged as a §1 violation, and still decides. A
+**The answer watch** (the 5-second rule: an answer that comes only after 5
+seconds means something before it is slow, blocked or out of order). Every challenge, registration and exchange is timed from its send
+to its answer. An answer later than 5 seconds is logged as a violation of that
+rule, and still decides. A
 request with no answer 5 seconds after it was sent is logged then, once, by a
 watch that decides nothing and ends at the answer, an abort or a stop. The
 goodbye beacon has no answer to time.

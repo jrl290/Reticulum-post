@@ -45,7 +45,7 @@ function check(string $label, bool $ok, string $detail = ''): void
         echo "  ok   $label\n";
     } else {
         $fail++;
-        echo "  FAIL $label" . ($detail !== '' ? " — $detail" : '') . "\n";
+        echo "  FAIL $label" . ($detail !== '' ? ": $detail" : '') . "\n";
     }
 }
 
@@ -256,9 +256,9 @@ check('...and leaves the node saying "unknown"', $nodeStamp() === null
     && is_file($node . '/public_html/reticulum/build.json'), (string) @file_get_contents($node . '/public_html/reticulum/build.json'));
 
 $resetNode(null);
-// A node that predates stamps names no commit, so deploy.sh stops for James to
+// A node that predates stamps names no commit, so deploy.sh stops for the operator to
 // decide (archive/REGISTRATION-STAGE1.md §13, tests/deploy_never_mixes_releases_test.php
-// (n)); DEPLOY_ROLLBACK=1 is his go-ahead.
+// (n)); DEPLOY_ROLLBACK=1 is the operator's go-ahead.
 [$code, $out] = $deploy(['DEPLOY_ROLLBACK' => '1']);
 check('a node deployed before stamps (DEPLOY_ROLLBACK=1) gets an explicit unknown rollback stamp',
     $code === 0 && $nodeStamp() === $head

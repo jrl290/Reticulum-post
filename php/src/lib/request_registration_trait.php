@@ -13,7 +13,7 @@ use PDO;
 use PDOException;
 
 /**
- * RequestRegistrationTrait — who may hold an interface row, and how a session
+ * RequestRegistrationTrait: who may hold an interface row, and how a session
  * is proven. archive/REGISTRATION-STAGE1.md is the contract:
  *
  *   §3   the stateless challenge (issueChallenge)

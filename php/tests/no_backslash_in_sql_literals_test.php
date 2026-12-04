@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 /**
- * REGRESSION GUARD — no SQL string literal in php/src may contain a backslash.
+ * REGRESSION GUARD: no SQL string literal in php/src may contain a backslash.
  *
  * Production runs MySQL 8.4 / MariaDB 11.4 in the default sql_mode
  * (Database::connect does not set NO_BACKSLASH_ESCAPES), where a backslash

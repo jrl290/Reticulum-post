@@ -616,7 +616,7 @@ trait RequestOutboundBatchTrait
 
     /**
      * Replay cached announces to a newly-registered interface so it learns
-     * existing destinations immediately — no need to wait for the next
+     * existing destinations immediately, with no need to wait for the next
      * announce cycle or page reload.
      */
     private function seedInterfaceWithCachedAnnounces(string $interfaceId): void

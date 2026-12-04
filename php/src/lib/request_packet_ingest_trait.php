@@ -65,7 +65,7 @@ trait RequestPacketIngestTrait
             if ($this->localDestinationInterface($destinationHashHex) === null) {
                 return ['rejected', 'transport_id_mismatch_not_local'];
             }
-            // Fall through — transport_id matches destination hash
+            // Fall through: transport_id matches destination hash
             // and destination is a known local client.
         }
 

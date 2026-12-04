@@ -1,7 +1,7 @@
 <?php
 /**
  * An idle client's empty poll is answered from its idle mark, without the
- * database, and never while anything waits for it (James, 2026-10-07).
+ * database, and never while anything waits for it.
  *
  * An idle client exchanges every idle_exchange_interval_ms (1 s), and each
  * exchange used to open the database to learn there was nothing. EmptyPoll
@@ -31,7 +31,7 @@ function check(string $label, bool $ok, string $detail = ''): void
         echo "  ok   $label\n";
     } else {
         $fail++;
-        echo "  FAIL $label" . ($detail !== '' ? " — $detail" : '') . "\n";
+        echo "  FAIL $label" . ($detail !== '' ? ": $detail" : '') . "\n";
     }
 }
 

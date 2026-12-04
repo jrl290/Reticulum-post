@@ -18,7 +18,7 @@ namespace ReticulumPhp;
  * copy back and exits 1. It prints key names and yes/no facts, never a
  * value: the file holds the node's secrets and the MySQL password.
  *
- * No row moves: the SQLite database starts empty (James, 2026-10-18), so
+ * No row moves: the SQLite database starts empty, so
  * the node has a new transport identity and its peers, gateways and
  * browsers register again when it answers them 401. The MySQL database is
  * left as it is, for a rollback (put the copy back, run `runtime`).

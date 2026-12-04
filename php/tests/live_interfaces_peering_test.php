@@ -39,7 +39,7 @@ function check(string $label, bool $ok, string $detail = ''): void
         echo "  ok   $label\n";
     } else {
         $fail++;
-        echo "  FAIL $label" . ($detail !== '' ? " — $detail" : '') . "\n";
+        echo "  FAIL $label" . ($detail !== '' ? ": $detail" : '') . "\n";
     }
 }
 
@@ -267,7 +267,8 @@ foreach ([['A', $a, 'B', $b, $rowB], ['B', $b, 'A', $a, $rowA]] as [$from, $send
     check("a browser on $from sends a path request", $ok, (string) json_encode($ex));
     // The wake left $from before its answer to the browser did; $to then
     // calls $from's exchange. Bounded only so a lost wake fails the test
-    // instead of hanging it (DESIGN_PRINCIPLES.md §1: well inside 5 s).
+    // instead of hanging it (a network action that has not succeeded in
+    // 5 s is a fault, not slowness).
     $deadline = microtime(true) + 5.0;
     $got = 0;
     while (microtime(true) < $deadline && ($got = receivedFrom($receiver, (string) ($receiverRowForSender['interface_id'] ?? ''), PATH_REQUEST_CONTROL)) === 0) {

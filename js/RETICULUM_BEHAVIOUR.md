@@ -35,9 +35,7 @@ text says what happens to it.
 other nodes check: formats, hashes, keys, constants. Rules we added on top of
 Reticulum are marked **Our rule**, with where they were decided. Where the
 browser does differently from stock RNS on its own side of an exchange, the
-text says so. Neither kind is optional. Several of our rules come from
-DESIGN_PRINCIPLES, the engineering rules of the workspace this repository is
-built in; each one used here is stated in full where it applies.
+text says so. Neither kind is optional.
 
 **How to read it.** Byte strings are written in hex. "A then B" means the
 bytes of A followed by the bytes of B. Numbers on the wire are big-endian.
@@ -155,10 +153,10 @@ short. Uniformly random bytes of the same length are equivalent.)
 
 ### 2.7 The 5-second rule
 
-**Our rule** (DESIGN_PRINCIPLES §1, the 5-second rule, with its part on LoRa
-connections). On a fast connection, a network action that succeeds only after
-more than 5 seconds shows a fault somewhere, and is said: it is logged as a §1
-violation. Over LoRa, airtime alone can pass 5 seconds, so on a slow
+**Our rule** (the 5-second rule, with its part on LoRa connections). On a
+fast connection, a network action that succeeds only after more than 5
+seconds shows a fault somewhere, and is said: it is logged as a violation of
+this rule. Over LoRa, airtime alone can pass 5 seconds, so on a slow
 connection no 5-second limit applies. Nothing in either case changes what
 happens: each action is still decided by its own events (a proof, an
 announce, a response, a close, a failure), never by a clock.
@@ -382,7 +380,7 @@ The context byte says what a packet is for. The packet types are in the flags.
 | keepalive | `fa` | data | §8.7 |
 | link identify | `fb` | data | §8.6 |
 | link close | `fc` | data | §8.8 |
-| (link proof) | `fd` | — | reserved; nothing in stock RNS 1.5.2 sends it (proofs on a link use `00`, §8.5) |
+| (link proof) | `fd` | n/a | reserved; nothing in stock RNS 1.5.2 sends it (proofs on a link use `00`, §8.5) |
 | link round trip | `fe` | data | §8.3 |
 | link request proof | `ff` | proof | §8.2 |
 
@@ -751,7 +749,7 @@ initiators then take the link's MTU to be 500.
 
 A proof that fails any check never brings the link up.
 
-**Our rule** (chosen for this description, 2026-11-29). A proof that fails a
+**Our rule** (chosen for this description). A proof that fails a
 check is ignored, and the link stays pending: a valid proof that arrives later,
 before the attempt's wait ends (§8.9), still brings the link up. (Stock RNS,
 and the code this replaces, take no further proof for an attempt after one
@@ -938,7 +936,8 @@ the request (at least one) plus 360 seconds. If it has not come by then, the
 link is forgotten. (The code this replaces never gives up on it.)
 
 These waits are ceilings, so that every attempt reaches an end. They are not
-what a link is expected to take (DESIGN_PRINCIPLES §1 and §4).
+what a link is expected to take: on a fast connection that is within 5
+seconds (§2.7), and a ceiling is never raised to make a slow attempt succeed.
 
 ## 9. Requests and responses
 
@@ -1033,10 +1032,10 @@ when the request is sent (nothing is sent); the response is refused for its
 size; the response transfer fails; a request sent as a Resource is not
 delivered.
 
-**Our rule** (the response watch, one of §2.7's watches). DESIGN_PRINCIPLES
-§1: on a fast connection, once the other end holds a request (from its
-delivery, above), its response must begin within 5 seconds. A response that
-has not begun 5 seconds after the delivery is logged as a §1 violation, once
+**Our rule** (the response watch, one of §2.7's watches). On a fast
+connection, once the other end holds a request (from its delivery, above),
+its response must begin within 5 seconds. A response that has not begun 5
+seconds after the delivery is logged as a violation of the 5-second rule, once
 per request; exactly 5 seconds is within the rule. The watch decides nothing: the
 request still waits, and its wait and its response decide how it ends. A
 caller that watches a request itself can turn the link's watch off for it, so
@@ -1305,8 +1304,8 @@ Resource's random prefix, IV and whole stream).
 
 ### 10.10 Timings, retries, and what the web client takes
 
-These are Reticulum's own retransmissions, which DESIGN_PRINCIPLES §3
-allows.
+These are Reticulum's own retransmissions. A retry of our own is not
+allowed; a retransmission the protocol itself specifies is.
 
 | Who | Waiting for | How long | Then |
 |---|---|---|---|
@@ -1322,12 +1321,12 @@ the browser's simpler wait is ours.) Each part or hashmap update received
 gives the receiver its 16 retries back; each request received gives the
 sender its count back.
 
-**Our rule** (a transfer must keep moving, one of §2.7's watches).
-DESIGN_PRINCIPLES §1, bulk transfers (decided 2026-09-30): a Resource's whole
-duration is not held to 5 seconds, but on a fast connection, from its
-advertisement on, it must show progress at least every 5 seconds: a part
-received, a request answered, a hashmap update, the proof. A silence longer
-than 5 seconds is logged as a §1 violation, once per silence;
+**Our rule** (a transfer must keep moving, one of §2.7's watches). A
+Resource's whole duration is not held to 5 seconds, but on a fast connection,
+from its advertisement on, it must show progress at least every 5 seconds: a
+part received, a request answered, a hashmap update, the proof. A silence
+longer than 5 seconds is logged as a violation of the 5-second rule, once per
+silence;
 exactly 5 seconds is within the rule. A re-advertisement is not progress. The
 watch never fails a transfer: the Resource's own events (complete, failed,
 cancelled, link closed) decide. Every Resource is watched, sent or received,
@@ -1362,7 +1361,7 @@ The advertisement it refuses gets a refusal (context `07`).
 | public keys and app data from announces | memory | the page's life; the application keeps its contacts' keys (LXMF) |
 | ratchets announced by others | memory, and the application's storage for the destinations it keeps | used only while less than 30 days old, counted from when received |
 | links, requests waiting, Resources in flight | memory | until they end; nothing of a link survives the page |
-| paths | not kept | — |
+| paths | not kept | n/a |
 
 A remembered ratchet older than 30 days is not used to encrypt (§3.2); the
 destination's identity key is used instead, until a newer announce brings a

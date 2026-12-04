@@ -273,7 +273,7 @@ function makeRawBase64(array $packet): string
 
 $pass = 0;
 $fail = 0;
-$known = 0;   // quarantined divergences — see assertKnownDivergence()
+$known = 0;   // quarantined divergences; see assertKnownDivergence()
 
 function assertEq(string $label, $expected, $actual): void
 {
@@ -297,17 +297,17 @@ function assertEq(string $label, $expected, $actual): void
  * trains you to skip the run, and then the next real regression lands in the
  * noise. Anything NOT listed here that fails is a genuine failure.
  *
- * To retire one of these, resolve the question in its comment — do not simply
- * flip the assertion to match whatever the code currently does.
+ * To retire one of these, resolve the question in its comment. Flipping the
+ * assertion to match whatever the code currently does is not enough.
  */
 function assertKnownDivergence(string $label, $expected, $actual, string $why): void
 {
     global $pass, $known;
     if ($expected === $actual) {
-        // The code now agrees. The quarantine is stale — fail loudly so it gets
+        // The code now agrees. The quarantine is stale: fail loudly so it gets
         // removed rather than silently masking a future regression.
         $pass++;
-        echo "  \033[33m!\033[0m $label — RESOLVED, remove the quarantine\n";
+        echo "  \033[33m!\033[0m $label: RESOLVED, remove the quarantine\n";
         return;
     }
 
@@ -379,7 +379,7 @@ assertEq('raw_bytes hops=0, packet hops=5 → byte 1 = 5', 5, $hopsByte);
 assertTrue('proof bytes differ from input (0→5)', $rawB64 !== $result);
 
 // ══════════════════════════════════════════════════════════════════════════
-// Test 3: linkTransportTargetInterfaceId — exact hop match (no ±1)
+// Test 3: linkTransportTargetInterfaceId, exact hop match (no ±1)
 // ══════════════════════════════════════════════════════════════════════════
 
 echo "\n── Test 3: linkTransportTargetInterfaceId exact match ──\n";
@@ -611,8 +611,8 @@ assertEq('outbound_interface is browser', 'iface_browser', $entry['outbound_inte
 //
 // 2026-09-22, retichat.com: the Android app opened a link to a browser on the
 // node (LINKREQUEST observed 7 hops, entry then remaining=-1 taken=7). The
-// browser's LRPROOF (observed 1) did not match the entry — the lookup filtered
-// on remaining_hops = 1 — and fell to the reverse-path fallback, which relayed the
+// browser's LRPROOF (observed 1) did not match the entry (the lookup filtered
+// on remaining_hops = 1) and fell to the reverse-path fallback, which relayed the
 // proof but recorded a SECOND entry with taken_hops = 1. The phone's LRRTT and
 // its LXMF data (observed 7) then failed the taken-hops check on that entry and
 // were dropped without a trace; the sender saw a delivery-proof timeout and

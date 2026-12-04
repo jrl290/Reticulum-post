@@ -315,7 +315,7 @@ foreach (['a session token' => $t1, 'the newer session token' => $t2, 'a signatu
 stopNode($node);
 
 echo "\n(6) [registration] in config.toml (§13)\n";
-$enforcing = startNode($src, ['enforce_signed_registration = true   # browsers only. James turns it on, on a date he sets.']);
+$enforcing = startNode($src, ['enforce_signed_registration = true   # browsers only. The operator turns it on, on a date they set.']);
 check('/health shows what the node loaded: enforce_signed_registration true', (registrationHealth($enforcing)['enforce_signed_registration'] ?? null) === true);
 [$status, $body] = legacyRegister($enforcing, ['client' => 'rns-js', 'mode' => 1]);
 check('a legacy rns-js -> 403 signature_required, saying to reload', $status === 403 && ($body['error'] ?? '') === 'signature_required'

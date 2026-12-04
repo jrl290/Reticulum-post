@@ -3,8 +3,8 @@
  * POST /v1/interfaces/goodbye releases a browser's registration at once.
  *
  * Before 2026-09-22 nothing told the node a tab had closed; the interface
- * stayed 'online' — and its local destinations kept capturing direct
- * delivery — until the stale sweep (interface_stale_after_seconds, 300 s on
+ * stayed 'online' (and its local destinations kept capturing direct
+ * delivery) until the stale sweep (interface_stale_after_seconds, 300 s on
  * retichat.com). goodbyeInterface() does immediately what the sweep does
  * later. Run: php tests/goodbye_interface_test.php
  */

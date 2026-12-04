@@ -9,7 +9,7 @@ use PDOException;
 use RuntimeException;
 
 /**
- * Database — MySQL/SQLite dual-backend with deadlock-resistant helpers.
+ * Database: MySQL/SQLite dual-backend with deadlock-resistant helpers.
  *
  * MySQL deadlocks (error 1213) occur when concurrent requests acquire row
  * locks in conflicting orders. In request-operated PHP (no persistent
@@ -25,19 +25,20 @@ use RuntimeException;
  *   - READ COMMITTED isolation reduces gap/next-key locking
  *   - Native prepared statements avoid emulated-prepare locking quirks
  *
- * On the retry itself, and DESIGN_PRINCIPLES.md §3
- * ------------------------------------------------
- * §3 forbids application-level retries, and it is right to: a retry that
- * "usually works the second time" is a race someone decided to live with.
- * This is the narrow case that is not that. When InnoDB detects a deadlock it
- * picks a victim and rolls it back *completely* — the statement had no effect,
- * and the server's own error text is "try restarting transaction". Reissuing is
- * not re-attempting partially-applied work in the hope of better luck; it is
- * completing an operation the database aborted unilaterally for scheduling
- * reasons of its own. The retry is a floor, not a fix.
+ * On the retry itself
+ * -------------------
+ * A failed operation is otherwise reported, never retried, and for good
+ * reason: a retry that "usually works the second time" is a race someone
+ * decided to live with. This is the narrow case that is not that. When InnoDB
+ * detects a deadlock it picks a victim and rolls it back *completely*: the
+ * statement had no effect, and the server's own error text is "try restarting
+ * transaction". Reissuing is not re-attempting partially-applied work in the
+ * hope of better luck; it is completing an operation the database aborted
+ * unilaterally for scheduling reasons of its own. The retry is a floor, not a
+ * fix.
  *
- * The actual fix remains §5: make the conflicting statements take their locks
- * in one order. That was undiagnosable until 2026-08-17 — the node logged
+ * The actual fix remains ordering: make the conflicting statements take their
+ * locks in one order. That was undiagnosable until 2026-08-17: the node logged
  * "Unhandled HTTP exception: ... 1213 Deadlock found" with no indication of
  * which statement, so nobody could act on eight failures a day. Every retry now
  * logs its label and SQL, so the conflicting pair can be named and ordered.
@@ -304,7 +305,7 @@ final class Database
      * Record a deadlock so the conflicting statement pair can be identified.
      *
      * Without this, a deadlock reaches the log as an unattributed
-     * "Unhandled HTTP exception" and no one can tell which query to reorder —
+     * "Unhandled HTTP exception" and no one can tell which query to reorder,
      * which is why eight failures a day went unaddressed. Warnings are written
      * for survived retries too: those never surface as errors, so they are
      * otherwise completely invisible while still costing a request 100-700ms.
@@ -393,7 +394,7 @@ final class Database
 
             // InnoDB auto-commit deadlock detection: when a deadlock is detected,
             // InnoDB rolls back one transaction immediately rather than waiting.
-            // innodb_lock_wait_timeout is kept at default (50s) — the retry
+            // innodb_lock_wait_timeout is kept at default (50s): the retry
             // wrapper handles the rollback-and-retry at the application level.
             // Lowering it would cause premature rollbacks on legitimate lock waits.
 

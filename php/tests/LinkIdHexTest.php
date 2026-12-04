@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * Tests for linkIdHex() — the link ID computation must match Python/JS.
+ * Tests for linkIdHex(): the link ID computation must match Python/JS.
  *
  * The PHP linkIdHex function computes the truncated SHA-256 of the hashable
  * part of a link request packet. This must produce the same 16-byte value
@@ -96,7 +96,7 @@ $tests[] = [
     $tests[1]['expected'] = bin2hex(substr(hash('sha256', $hashablePart, true), 0, 16));
 }
 
-// Test 3: HEADER_1 synthetic — flags=0x0F, hops=3, dest=all zeros, payload=64 bytes zeros
+// Test 3: HEADER_1 synthetic, flags=0x0F, hops=3, dest=all zeros, payload=64 bytes zeros
 $tests[] = [
     'name' => 'HEADER_1 synthetic (payload=64)',
     'rawBase64' => base64_encode(
@@ -145,7 +145,7 @@ $tests[] = [
     $tests[3]['expected'] = bin2hex(substr(hash('sha256', $hashablePart, true), 0, 16));
 }
 
-// Test 5: HEADER_2 synthetic — same payload as test 3 but with transport_id
+// Test 5: HEADER_2 synthetic, same payload as test 3 but with transport_id
 $tests[] = [
     'name' => 'HEADER_2 synthetic (payload=64)',
     'rawBase64' => base64_encode(

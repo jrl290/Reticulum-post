@@ -1,8 +1,7 @@
 <?php
 /**
  * The Swoole entry says in the node's error_log when it starts, when it shuts
- * down and when a worker dies (James, 2026-10-15: "Add the Swoole
- * start/shutdown logging"), so the next unexplained restart on selectiv
+ * down and when a worker dies, so the next unexplained restart on selectiv
  * leaves a trace the account can read (SwooleLifecycle in
  * lib/swoole_node.php).
  *
@@ -33,7 +32,7 @@ function check(string $label, bool $ok, string $detail = ''): void
         echo "  ok   $label\n";
     } else {
         $fail++;
-        echo "  FAIL $label" . ($detail !== '' ? " — $detail" : '') . "\n";
+        echo "  FAIL $label" . ($detail !== '' ? ": $detail" : '') . "\n";
     }
 }
 
