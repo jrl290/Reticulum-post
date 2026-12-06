@@ -27,5 +27,13 @@ has drifted, with the workspace's Python environment:
 .venv/bin/python -I js/vectors/make_reticulum_vectors.py --check
 ```
 
+The stamps of Reticulum 1.6 (§13 of the description) have their own vectors,
+`vectors/stamp_vectors.json`, made by stock RNS 1.6.2 with
+`vectors/make_stamp_vectors.py`. Its `--check` needs no RNS:
+
+```
+.venv/bin/python -I js/vectors/make_stamp_vectors.py --check
+```
+
 Until the library lands, the web client (Retichat-js) uses its own
 `lib/rns/`, which was translated from RNS and carries the Reticulum License.

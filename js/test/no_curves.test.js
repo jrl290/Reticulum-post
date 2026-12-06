@@ -4,8 +4,8 @@
 // A browser whose WebCrypto has neither X25519 nor Ed25519 (§2.2): both come
 // from the library in vendor/. Identities are made, loaded, sign and agree
 // keys, the library gives WebCrypto's own answers, and then every vector, the
-// behaviour tests and the POST tests run again in this process, on the
-// library.
+// behaviour tests, the POST tests and the stamp tests run again in this
+// process, on the library.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -86,7 +86,8 @@ test('the library\'s pairs give WebCrypto\'s answers on random keys, and refuse 
   assert.equal(await new Ed25519Public(signer.publicKey).verify(message, signature.subarray(0, 63)), false);
 });
 
-// Every vector, the behaviour tests and the POST tests, again, on the library.
+// Every vector, the behaviour tests, the POST tests and the stamp tests, again, on the library.
 await import('./vectors.test.js');
 await import('./behaviour.test.js');
 await import('./post.test.js');
+await import('./stamps.test.js');

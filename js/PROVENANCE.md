@@ -106,6 +106,21 @@ results summarising the Chrome 133 and 137 release notes, the blink-dev
 intents to ship, Igalia's write-up of the secure curves, caniuse, Mozilla bug
 1904836 and WebKit bug 289693. None of these is a Reticulum implementation.
 
+For the stamps of §13 (branch `stamps-library`, 2026-12-06), from branch
+`stamps-description` at `0ad0ca09c59d795580b7a9295ef12390dc104913`:
+
+- the changes to `js/RETICULUM_BEHAVIOUR.md` since `main`, read as a diff of
+  that file alone: §13, and the lines that refer to it elsewhere;
+- `js/vectors/stamp_vectors.json`, in full;
+- `js/vectors/make_stamp_vectors.py`: run with `--check` (it printed that
+  every rule holds); its code was not read.
+
+From Retichat-js `main` at `51929c57fea12e46debf36cc5299eca64a66ecb5`: lines
+15 to 35 of `index.html` (its comment on the import map and the page's
+Content-Security-Policy), and the lines of `app.js` that name that policy,
+found with grep. SHA-256 in `reticulum/sha256.js` is written from FIPS 180-4,
+from memory, and the tests check it against WebCrypto's digests.
+
 From the workspace:
 
 - `DESIGN_PRINCIPLES.md` (modified 2026-11-23 17:26; SHA-256 begins
@@ -137,7 +152,7 @@ of Retichat-js `lib/rns/` or `lib/shims/`, or its tests.
 @noble/curves 1.9.7 and @noble/hashes 1.8.0 (MIT, Paul Miller), in
 `reticulum/vendor/`, for a curve the browser's WebCrypto lacks (§2.2); see
 `THIRD_PARTY_NOTICES.md`. Otherwise the library uses the browser's WebCrypto
-API and nothing else. The tests use Node's built-in modules (`node:test`,
+API and nothing else; the stamps' SHA-256 is its own (`reticulum/sha256.js`). The tests use Node's built-in modules (`node:test`,
 `node:assert`, `node:fs`, `node:path`, `node:url`, `node:child_process`,
 `node:http`, `node:net`, `node:os`, `node:readline`, `node:crypto`,
 `node:module`). The end-to-end run uses stock RNS 1.5.2

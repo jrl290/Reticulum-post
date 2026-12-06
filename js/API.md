@@ -74,11 +74,11 @@ await link.close();
 | `addDestination(identity, name, options)` | `Promise<OwnDestination>` | One of our own single destinations (§4). `name` is `'app.aspect'` or `['app', 'aspect']`. |
 | `ownDestination(hash)` | `OwnDestination \| null` | |
 | `known(hash)` | `KnownDestination \| null` | What announces (or `remember`) taught us. |
-| `remember({ publicKey, name \| nameHash, destinationHash?, appData?, hops?, ratchet?, ratchetReceivedAt? })` | `Promise<KnownDestination>` | Restores a contact the application keeps (§11). Checks the hash; refuses a different key for a known address. |
+| `remember({ publicKey, name \| nameHash, destinationHash?, appData?, hops?, ratchet?, ratchetReceivedAt?, linkCost? })` | `Promise<KnownDestination>` | Restores a contact the application keeps (§11). Checks the hash; refuses a different key for a known address. |
 | `forget(hash)` | | |
 | `send(destinationHash, plaintext)` | `Promise<SentPacket>` | A packet to someone else's single destination, encrypted to its newest ratchet younger than 30 days, or its identity (§7.1). At most 399 bytes, which the MTU allows with one address (§5.3). |
 | `requestPath(destinationHash)` | `Promise` | A path request (§6.4). |
-| `openLink(destinationHash, options)` | `Link` | Opens a link (§8.1); throws `unknown-destination` when no key is known. `options`: `resources`, `maxRequestSize`, `proveLinkPackets`, as for own destinations, for this end. |
+| `openLink(destinationHash, options)` | `Link` | Opens a link (§8.1); throws `unknown-destination` when no key is known. `options`: `resources`, `maxRequestSize`, `proveLinkPackets`, as for own destinations, for this end. To a destination with a link cost above 0, the request's key is searched for first (below, Stamps). |
 | `link(id)` | `Link \| null` | |
 | `links()` | `Link[]` | Every link held now, opened here or accepted. |
 | `idle()` | `Promise` | Settles once nothing is queued (tests). |
@@ -86,8 +86,10 @@ await link.close();
 | `fastConnection`, `connectionRoundTrip` | | |
 
 Event `announce`, for each accepted announce (§6.3): `{ destinationHash,
-identity, publicKey, nameHash, appData, hops, ratchet, emittedAt,
-pathResponse, known }`. An announce of one of our own destinations is
+identity, publicKey, nameHash, appData, linkCost, hops, ratchet, emittedAt,
+pathResponse, known }`. `appData` comes without a stamp extension whose stamp
+was worth 23.5, and `linkCost` is the link cost that extension named, or null
+when there was none (§13.2). An announce of one of our own destinations is
 ignored.
 
 ### The interface
@@ -138,7 +140,10 @@ Options of `addDestination`:
 
 | Member | What it does |
 |---|---|
-| `announce(appData = null)` | Rotates ratchets when due, signs and sends the announce (§6.2). Gives the bytes sent. |
+| `announce(appData = null)` | Rotates ratchets when due, signs and sends the announce (§6.2), with the stamp extension after the app data once the destination has a stamp (§13.2). Gives the bytes sent. |
+| `useStamp(stamp)` | Gives it the stamp kept for it (below, Stamps). Throws `invalid` for a stamp that is not 14 bytes worth 25 over its material. |
+| `makeStamp({ signal, onProgress })` | Searches for its stamp, uses it, and gives it back to keep (below, Stamps). |
+| `stamp`, `stampMaterial` | Its stamp (14 bytes) or null; the 90 bytes its stamp is made over. |
 | `handle(path, handler, { allow })` | Answers requests for `path` on links it accepts (below). `handler` null removes it. |
 | `remove()` | Takes it out of the table. |
 | `identity`, `name`, `nameHash`, `hash`, `hashHex`, `ratchetKeys` | |
@@ -151,8 +156,87 @@ once up). Our destinations prove nothing by themselves (§7.2).
 
 `hash`, `hashHex`, `identity`, `nameHash`, `appData`, `hops` (of the
 announce that brought the key, or null), `ratchet` (`{ publicKey,
-receivedAt }` or null), `lastAnnounceAt`, `currentRatchet(now)`, and
-`export()`, which gives what `remember()` takes.
+receivedAt }` or null), `linkCost` (in bits, from its last announce whose
+stamp was worth 23.5, or null; §13.2), `lastAnnounceAt`,
+`currentRatchet(now)`, and `export()`, which gives what `remember()` takes,
+`linkCost` included.
+
+## Stamps
+
+Nodes of Reticulum 1.6.2 drop announces that carry no stamp, and their
+destinations drop link requests whose key is worth less than the link cost
+they name (§13). The browser checks no stamp of what it receives (§13.5).
+
+**A destination's own stamp** is made once and kept with the identity
+(§11). Until it has one, a destination announces as before; once it has one,
+every announce carries it.
+
+```js
+try {
+  if (kept) inbox.useStamp(kept);         // 14 bytes from storage
+} catch (error) {
+  // 'invalid': not worth 25 over this destination; make another
+}
+if (!inbox.stamp) {
+  const search = new AbortController();   // search.abort() stops it
+  const stamp = await inbox.makeStamp({
+    signal: search.signal,
+    onProgress: ({ tries, expected }) => { /* after each slice */ },
+  });
+  keep(stamp);                            // with the identity
+  await inbox.announce(appData);          // the first announce that carries it
+}
+```
+
+`makeStamp()` runs on the calling thread, in a page or a worker, and starts
+no worker of its own. It works in slices of about 30 ms and lets the
+event loop run between them, so the endpoint and the page go on meanwhile.
+After each slice, `onProgress` gets the tries so far and `expected`, the
+average for a stamp worth 25 (2^25, about 33.5 million). Tries are
+independent, so one search in ten takes more than 2.3 times the average
+(§13.1). Aborting `signal` rejects it with `cancelled`, and the destination
+keeps the stamp it had.
+
+Measured on an Apple M1: a search tried about 5.7 million candidates a
+second under Node 26, which makes about 6 seconds on average for 25, and 5.5
+to 5.8 million in Chromium 156, on a page and in a dedicated worker. In that
+worker, a 10 ms timer that ticked on time when idle ticked 99 times in the 6
+seconds of a search, about every 60 ms; its longest gap was 84 ms in that
+run and 282 ms in an earlier one.
+
+**Received announces.** An extension whose stamp is worth 23.5 comes off the
+app data, after the signature is checked over the app data as received, and
+the link cost it names is remembered as the destination's `linkCost`
+(§13.2). An announce whose extension has no such stamp keeps its app data as
+received, and leaves `linkCost` null. No announce is refused for its stamp.
+
+**Link requests.** When the destination's `linkCost` is above 0, `openLink`
+searches for key pairs worth it before the request is sent (§13.3): the
+Ed25519 pair first, then X25519 pairs, outside the endpoint's queue, yielding
+as `makeStamp` does. At 12.5 that is about 5,800 pairs on average. After 15
+seconds of searching the link closes with `timeout`, having sent nothing;
+`close()` stops the search. The wait for the proof (§8.9) starts when the
+request is sent. With `linkCost` 0 or null, the request is as before. A
+contact's `linkCost` goes in `export()` and back through `remember()`, so a
+link opened before the destination's next announce carries the key it
+needs.
+
+**Lower level**, from `reticulum/index.js`:
+
+| Member | What it is |
+|---|---|
+| `searchAnnounceStamp(material, { cost = 25, signal, onProgress, sliceSeconds, random })` | The search `makeStamp` runs; gives `{ stamp, tries }`. `material` is the 90 bytes of `announceStampMaterial(destinationHash, publicKey, nameHash)`. |
+| `groundLinkKeys({ destinationHash, cost, random, clock, signal, limitSeconds = 15 })` | The search `openLink` runs; gives `{ ed25519, x25519, tries }`, or rejects with `timeout` or `cancelled`. |
+| `isWorth(material, stamp, cost)`, `productOf(material, stamp)`, `targetOf(p)`, `fixedPointOf(cost)` | §13.1: whether a stamp is worth a cost (in bits), its product, the target of a fixed-point cost, and a cost's fixed point. |
+| `stampExtension(stamp, linkCost)`, `readStampExtension(appData)`, `takeStampOff(appData, material)` | §13.2: the 18 bytes of an extension, what may be one at the end of app data, and app data with a good one taken off (`{ appData, linkCost }`). |
+| `ANNOUNCE_STAMP_COST` (25), `ANNOUNCE_STAMP_REQUIRED` (23.5), `ANNOUNCE_STAMP_LENGTH` (14), `STAMP_EXTENSION_LENGTH` (18), `LINK_KEY_SEARCH_SECONDS` (15) | |
+
+The search for an announce stamp keeps the SHA-256 state after the
+material's first 64 bytes and the rounds that come before the counter in the
+last block, so a candidate costs part of one compression. Its inner loop is
+written out by `tools/make_stamp_search.mjs` into
+`reticulum/stamp_search.js`; run `node tools/make_stamp_search.mjs` after
+changing the generator, and `--check` to compare.
 
 ## SentPacket
 
@@ -325,8 +409,9 @@ have both curves in WebCrypto, from the vendors' release notes and caniuse:
 Checked here: the end-to-end scenario (`test/e2e/run.js --browser`) passes
 in Chromium 156, the browser of the Claude desktop app. Not checked here:
 Firefox, Safari, mobile browsers. On the library, Node's tests run every
-vector, the behaviour tests and the POST tests with WebCrypto made to refuse
-both curves, and the vectors with it refusing each one alone. X25519 public keys are worked out with
+vector, the behaviour tests, the POST tests and the stamp tests with
+WebCrypto made to refuse both curves, and the vectors with it refusing each
+one alone. X25519 public keys are worked out with
 `deriveBits` against the base point rather than read from a JWK export,
 which WebKit has been seen to get wrong for X25519 (bugs.webkit.org 289693);
 Ed25519 public keys come from a JWK export of the private key.
@@ -335,6 +420,6 @@ Ed25519 public keys come from a JWK export of the private key.
 
 | Command (in `js/`) | What it runs |
 |---|---|
-| `npm test` | the vectors, the behaviour tests and the POST tests, under Node |
+| `npm test` | the vectors, the behaviour tests, the POST tests and the stamp tests, under Node |
 | `npm run e2e` | the end-to-end run: a local PHP node (`php -S`, SQLite), stock `rnsd` 1.5.2 with `PostInterface`, and a stock RNS peer, each in its own folder; `E2E_DIR`, `RETICULUM_VENV`, `PHP_BINARY` set where they are |
 | `npm run e2e:browser` | the same, with the scenario in a browser page whose address it prints |
