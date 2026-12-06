@@ -9,7 +9,8 @@ in our own words, and the library is written from this description, from
 `spec/` (the POST protocol) and from the vectors in `vectors/`.
 
 The bar: someone who has never seen RNS's source can write the browser's
-endpoint from these pages alone, and it works with stock RNS 1.5.2. The LXMF
+endpoint from these pages alone, and it works with stock RNS 1.5.2, and with
+1.6.2 through the stamps of §13. The LXMF
 messaging the web client builds on top is described in Retichat-js
 `LXMF_BEHAVIOUR.md`.
 
@@ -23,7 +24,8 @@ transport node.
 **What it uses:** identities and their encryption, destinations, announces
 (sent and received), path requests, packets to a single destination and their
 proofs, ratchets, links in both directions (identify, keepalive, close),
-requests and responses in both directions, and Resources.
+requests and responses in both directions, Resources, and stamps on its
+announces and link requests (§13).
 
 **What it leaves out:** every other interface (WebSocket, TCP, Direct
 Sockets) and their framing (HDLC, KISS); interface access codes; group
@@ -525,7 +527,7 @@ and the 5 random bytes must differ between announces. (Pinned by Retichat-js
 Without a ratchet or app data an announce's data is 148 bytes; with a ratchet,
 180. A transport node relays an announce with a 35-byte header, so for the
 whole to stay within 500 bytes the app data should be at most 285 bytes with a
-ratchet (317 without).
+ratchet (317 without). A stamp extension (§13.2) takes 18 of those bytes.
 
 *Vectors: `announce_without_ratchet`, `announces_with_ratchets`.*
 
@@ -535,7 +537,9 @@ Only the browser's own single destinations announce. To make one:
 
 1. if the destination has ratchets, rotate them when due (§4.3);
 2. make the random hash: 5 random bytes, then the time now in whole seconds;
-3. sign, and lay out the data as in §6.1; set the context flag if a ratchet
+3. once the destination's stamp is made, append its stamp extension to the
+   app data (§13.2);
+4. sign, and lay out the data as in §6.1; set the context flag if a ratchet
    is carried.
 
 What the web client announces, when, and with what app data, is LXMF's
@@ -561,6 +565,10 @@ An announce is accepted only when all of these hold:
 
 Its header type, transport id and emission time are not checked by an
 endpoint.
+
+App data that ends in a stamp extension has the extension checked, and taken
+off when its stamp is good, before anything is remembered (§13.2). The
+signature is checked over the app data as received.
 
 When it is accepted, the browser remembers, for that destination hash:
 
@@ -604,7 +612,8 @@ When the web client asks for a path is the application's choice (LXMF, RFed).
 the tag, making 48 bytes. Nodes accept both forms; an endpoint sends the
 32-byte one. The code this replaces sends the 48-byte form with the hash of
 a throwaway identity, which no node can mistake for a path, so it changes
-nothing.)
+nothing. Stock RNS 1.6 sends a longer, stamped form; the browser does not yet,
+§13.4.)
 
 *Vectors: `path_request`, `path_response_relayed`.*
 
@@ -698,7 +707,8 @@ AES-256-CBC, the only mode in use, so a request for MTU 500 ends in `2001f4`.
 A request without the three bytes means MTU 500 and mode 1.
 
 The browser sends its requests without signalling bytes, 64 bytes of data.
-Its links always have an MTU of 500.
+Its links always have an MTU of 500. When the destination asks a link cost,
+the browser grinds the X25519 key to it before sending (§13.3).
 
 **The link id** is the truncated hash of the request packet's hashable part
 (§5.5) with the signalling bytes, when present, removed from its end. It is
@@ -716,6 +726,8 @@ destinations that accepts links:
    id, and derives the link key (§8.2).
 4. It answers with the link proof (§8.2) and waits for the round-trip packet
    (§8.3). Until then the link is in its handshake.
+
+The stamp in the initiator's X25519 key is not checked (§13.5).
 
 *Vectors: `link_establishment`* (a stock initiator with signalling bytes),
 *`link_request_without_signalling`* (the browser's form, answered by stock
@@ -1357,6 +1369,7 @@ The advertisement it refuses gets a refusal (context `07`).
 | What | Where | For how long |
 |---|---|---|
 | the identity's private key | the application's storage | until the user removes it |
+| the stamps of its own destinations (§13.2) | the application's storage, with the identity | as long as the identity |
 | its own ratchets (private) | the application's storage, signed (§4.3) | the newest 512 |
 | public keys and app data from announces | memory | the page's life; the application keeps its contacts' keys (LXMF) |
 | ratchets announced by others | memory, and the application's storage for the destinations it keeps | used only while less than 30 days old, counted from when received |
@@ -1411,3 +1424,176 @@ and that the rules above still hold:
 .venv/bin/python -I js/vectors/make_reticulum_vectors.py
 .venv/bin/python -I js/vectors/make_reticulum_vectors.py --check
 ```
+
+The stamps of §13 have their own file, `vectors/stamp_vectors.json`, made by
+`vectors/make_stamp_vectors.py` with stock RNS 1.6.2: `stamp_targets` (§13.1),
+`announce_stamp` (§13.2, §6.1) and `link_request_stamp` (§13.3, §8.1). Bob is
+the same identity as in `reticulum_vectors.json`. Its `--check` uses no RNS,
+so the workspace venv runs it; making the file again needs a Python with
+`rns==1.6.2`:
+
+```
+<python with rns==1.6.2> -I js/vectors/make_stamp_vectors.py
+.venv/bin/python -I js/vectors/make_stamp_vectors.py --check
+```
+
+## 13. Stamps (Reticulum 1.6)
+
+From version 1.6, stock RNS asks proof of work, a **stamp**, of announces,
+path requests and link requests. A node of 1.6.2 drops an announce or a path
+request without a good stamp, and a link request to one of its destinations
+whose key carries too little (§13.3). Nodes of 1.5 and older, among them the
+nodes the browser reaches the network through, take everything as before,
+and hand an announce's stamp on to the application as the end of its app
+data.
+
+With what follows, the browser's announces are heard by nodes of 1.6.2, and
+it can open links to their destinations.
+
+### 13.1 Costs, targets and worth
+
+A stamp is a string of bytes that hashes low after some material. Its
+**product** is SHA-256 of the material then the stamp, read as a 256-bit
+big-endian number. A stamp is **worth** a cost when its product is at most
+the cost's **target**.
+
+A cost is a number of bits, counted in 256ths. Its fixed-point form p is the
+cost times 256, rounded half up (floor(cost × 256 + 0.5)), from 0 to 25600:
+a cost above 100 counts as 100. The high byte of p is the cost's whole part,
+the low byte its 256ths. The costs in this section, in fixed point: 25 is
+6400, 23.5 is 6016, 15.8 is 4045, 12.5 is 3200.
+
+The target of p: divide 65536 − p by 256, giving the quotient i and the
+remainder f. The target is T[f] × 2^i divided by 2^33, rounded down. T is a
+table of 256 whole numbers: T[f] is the largest m with m^256 ≤ 2^(8448 + f),
+which is 2^(33 + f/256) rounded down. Work the table out in whole numbers
+(BigInt, by bisection or Newton's method); floating point gets entries wrong.
+T[0] is 2^33. SHA-256 of the 256 entries, written in decimal and joined by
+commas without spaces, is
+`55ba3ce1df224895b0dfdc102eb4359fc2f5a7efefee68df0cc90c8a8ac24f48`.
+
+So a whole cost c has the target 2^(256 − c), and a stamp worth c takes 2^c
+tries on average. A cost of 0 has the target 2^256: anything is worth it.
+Tries are independent, so searches vary widely: one in ten takes more than
+2.3 times the average, one in a hundred more than 4.6 times.
+
+*Vector: `stamp_targets`.*
+
+### 13.2 Announce stamps
+
+**The material** is the destination hash (16 bytes), then the destination's
+public key (64), then its name hash (10): 90 bytes. Nothing else of an
+announce goes in, so one stamp serves every announce of the destination,
+whatever its app data, ratchet or emission time.
+
+**The stamp** is 14 bytes, found by search: try candidates until one is worth
+the cost. A candidate can be any 14 bytes (random ones, or a counter after
+random ones); only its product matters. The browser makes its stamps worth
+25, as stock RNS makes its own. A node of 1.6.2 requires 23.5 unless its
+operator sets otherwise.
+
+**The extension** carries the stamp at the end of the announce's app data,
+in 18 bytes:
+
+| Bytes | Content |
+|---|---|
+| 0 | `c1`, a byte msgpack never uses |
+| 1 | flags, `00` |
+| 2–15 | the stamp |
+| 16 | the low byte of p (§13.1) for the link cost the destination asks (§13.3) |
+| 17 | the high byte of that p; its top bit is 0 |
+
+It follows any app data, or is the whole app data when there is none, and is
+signed with it: the signature (§6.1) covers the app data with the extension.
+
+**Our rule:** the browser asks no link cost: bytes 16 and 17 are `00 00`. It
+checks no link request stamp (§13.5), so asking for one would cost its peers
+work for nothing.
+
+**Making it.** 2^25 tries take tens of seconds in a phone's browser on one
+thread, and one search in ten takes more than 2.3 times the average. So the
+library makes a destination's stamp only when the application asks, in
+slices that yield (or in a worker), and the application can cancel it.
+
+**Our rule:** until a destination's stamp is made, its announces go out
+without the extension, as before; the browser's own nodes take them, and
+nodes of 1.6.2 drop them. Once it is made, every announce of the destination
+carries it. A destination's stamp is made once and kept with the identity
+(§11). It is made again only for a destination that has none, or whose kept
+stamp is not worth 25 over its material.
+
+**Reading a received announce.** When the app data of a received announce is
+at least 18 bytes, and its last 18 bytes start with `c1`, have the top bit of
+byte 17 clear and name a link cost of at most 100 (p at most 25600), they may
+be an extension.
+The browser checks the stamp in it (bytes 2–15) over the announce's material:
+
+- worth 23.5: the extension is taken off the app data (app data left empty is
+  none), and the link cost it names is remembered with the destination
+  (§13.3);
+- otherwise: the app data is kept as received, and no link cost is
+  remembered.
+
+The signature (§6.3) is checked first, over the app data as received,
+extension included. Stock RNS 1.6.2 does the same when it does not drop
+announces; the browser does not drop them (§13.5).
+
+*Vector: `announce_stamp`* (Bob's `lxmf.delivery`: with app data, without,
+and asking a link cost of 12.5; stock RNS 1.6.2 accepts all three with stamps
+enforced, hands on their app data without the extension, and remembers the
+link cost each names).
+
+### 13.3 Link request stamps
+
+A destination of 1.6.2 checks the X25519 key of a link request (§8.1). The
+material is the destination hash (16 bytes), then the request's Ed25519
+public key (32); the stamp is the request's X25519 public key (32). If its
+product is not worth the destination's link cost (12.5 unless it announced
+another), the request is dropped with no answer, and the attempt runs out
+(§8.9).
+
+To stamp a request, the initiator makes the link's Ed25519 key pair first,
+then makes X25519 key pairs until one's public key is worth the cost, and
+makes the request as in §8.1 with that key. Its layout and its link id are as
+before. At 12.5 that is about 5,800 key pairs on average. The search yields
+as the announce stamp's does, and stops when the attempt is given up. Stock
+RNS gives up after 15 seconds of searching and fails the link, and so does
+the browser; its wait for the proof (§8.9) starts when the request is sent.
+
+The cost is the link cost the destination's last announce named, if that
+announce's stamp was worth 23.5 (§13.2). Stock RNS 1.6 also stamps a request
+to a destination whose cost it does not know, at 12.5.
+
+**Our rule:** the browser stamps a link request only when it remembers a link
+cost above 0 for the destination, and otherwise sends the request as before.
+Every destination of 1.6.2 announces with a stamp and names its cost, so the
+browser knows the cost of each destination that checks; a destination heard
+only without a stamp does not check. The exception is a destination heard
+before its node moved to 1.6.2: it drops the browser's unstamped requests
+until its next announce reaches the browser.
+
+*Vector: `link_request_stamp`* (a key ground to 12.5, and an unground key
+that falls short).
+
+### 13.4 Path requests
+
+Stock RNS 1.6 sends 64-byte path requests: the destination hash, the sender's
+transport id (1.6 sends one from every instance, transport node or not), a
+16-byte tag, then `c1 00` and a 14-byte stamp worth 15.8 over the destination
+hash then the tag. A node of 1.6.2 drops a path request
+without such a stamp.
+
+**Our rule:** the browser's path requests stay as in §6.4, 32 bytes with no
+stamp. They reach the network only through its PHP node and the gateway
+behind it, and a gateway that does not know the destination sends a path
+request of its own, which carries only the browser's tag. While the gateway
+runs a Reticulum older than 1.6, a stamp from the browser goes no further.
+Once it runs 1.6.2, it checks the browser's path requests itself, and the
+browser must stamp them as above.
+
+### 13.5 What the browser checks
+
+**Our rule:** no stamp yet. The browser takes announces without a stamp or
+with one worth too little, and link requests whatever their key. Its own apps
+and nodes do not make stamps yet, and what they send would be lost. Every
+other check of §6.3 and §8.1 stays.

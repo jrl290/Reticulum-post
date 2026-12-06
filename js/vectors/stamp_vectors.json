@@ -1,0 +1,98 @@
+{
+ "stamp_targets": {
+  "pins": "13.1 costs, the table and targets",
+  "table_digest": "55ba3ce1df224895b0dfdc102eb4359fc2f5a7efefee68df0cc90c8a8ac24f48",
+  "examples": [
+   {
+    "cost": 25.0,
+    "fixed_point": 6400,
+    "cost_bytes": "1900",
+    "target": "0000008000000000000000000000000000000000000000000000000000000000"
+   },
+   {
+    "cost": 23.5,
+    "fixed_point": 6016,
+    "cost_bytes": "1780",
+    "target": "0000016a09e66780000000000000000000000000000000000000000000000000"
+   },
+   {
+    "cost": 15.8,
+    "fixed_point": 4045,
+    "cost_bytes": "0fcd",
+    "target": "000125e857118000000000000000000000000000000000000000000000000000"
+   },
+   {
+    "cost": 12.5,
+    "fixed_point": 3200,
+    "cost_bytes": "0c80",
+    "target": "000b504f333c0000000000000000000000000000000000000000000000000000"
+   },
+   {
+    "cost": 0.0,
+    "fixed_point": 0,
+    "cost_bytes": "0000",
+    "target": "10000000000000000000000000000000000000000000000000000000000000000"
+   },
+   {
+    "cost": 100.0,
+    "fixed_point": 25600,
+    "cost_bytes": "6400",
+    "target": "0000000000000000000000001000000000000000000000000000000000000000"
+   }
+  ]
+ },
+ "announce_stamp": {
+  "pins": "13.2 announce stamps; 6.1 layout",
+  "identity": "identity_bob (reticulum_vectors.json)",
+  "private_key": "c8d3753ff875808a925eeeaa3102449191da02ef1968fb34a4272a8196b39c508f8c61ebb4678bc5a7dafce180ab1294c881c4890de2fa2f6879ecba2228ba18",
+  "destination": "lxmf.delivery",
+  "destination_hash": "cf8a829939a16f3238324b100cf556e9",
+  "name_hash": "6ec60bc318e2c0f0d908",
+  "material": "cf8a829939a16f3238324b100cf556e9486b43c4f826cae45002a1c7f810831b81723b7494f652073f327e399c95b4150fe5145158afc16ae13d36c2c2e5ff802efedbedab239a46c129dfd0ce3065266ec60bc318e2c0f0d908",
+  "stamp": "430c458d7e9a0000000000271e09",
+  "product": "00000013f4797c553ac4b77d1c093c9bd3935318a2016d77226188ace030a372",
+  "made_worth": 25.0,
+  "required": 23.5,
+  "announces": [
+   {
+    "case": "announce-stamped",
+    "raw": "0100cf8a829939a16f3238324b100cf556e900486b43c4f826cae45002a1c7f810831b81723b7494f652073f327e399c95b4150fe5145158afc16ae13d36c2c2e5ff802efedbedab239a46c129dfd0ce3065266ec60bc318e2c0f0d9080d4a1d4383006ab13b80b0744a9595fe4e49f311d01af11fd97f2a6555a23a467a5c5e6418ba0f1f3163458596f0e0ef4a9dbd4c8631ebdbb08d5cb61c5ef99984b387e3ea5517cffd0793c0c090c100430c458d7e9a0000000000271e090000",
+    "app_data_given": "93c0c090",
+    "app_data_after_check": "93c0c090",
+    "link_cost": 0.0,
+    "extension": "c100430c458d7e9a0000000000271e090000"
+   },
+   {
+    "case": "announce-stamped-no-app-data",
+    "raw": "0100cf8a829939a16f3238324b100cf556e900486b43c4f826cae45002a1c7f810831b81723b7494f652073f327e399c95b4150fe5145158afc16ae13d36c2c2e5ff802efedbedab239a46c129dfd0ce3065266ec60bc318e2c0f0d9088285fae944006ab13b815a87cc0d8d2e10b9bd926c95fc001333099aae239686609e262a302c3e980a1755ce39bef22b8dcae8b9f4aa02b3448ed2eb6644af31702ce6739be8e7019c05c100430c458d7e9a0000000000271e090000",
+    "app_data_given": "",
+    "app_data_after_check": null,
+    "link_cost": 0.0,
+    "extension": "c100430c458d7e9a0000000000271e090000"
+   },
+   {
+    "case": "announce-stamped-link-cost",
+    "raw": "0100cf8a829939a16f3238324b100cf556e900486b43c4f826cae45002a1c7f810831b81723b7494f652073f327e399c95b4150fe5145158afc16ae13d36c2c2e5ff802efedbedab239a46c129dfd0ce3065266ec60bc318e2c0f0d90848ad3f1841006ab13b82b6ca256c9aef686fcb78a438dd6354be57bc10bb999a5f66eb8a430a7231704ff6fbcfb9bb4680c59448c626c9288369a39854263e5d137b20244c3ed096770293c0c090c100430c458d7e9a0000000000271e09800c",
+    "app_data_given": "93c0c090",
+    "app_data_after_check": "93c0c090",
+    "link_cost": 12.5,
+    "extension": "c100430c458d7e9a0000000000271e09800c"
+   }
+  ]
+ },
+ "link_request_stamp": {
+  "pins": "13.3 link request stamps; 8.1 the link request",
+  "destination_hash": "cf8a829939a16f3238324b100cf556e9",
+  "cost": 12.5,
+  "ed25519_seed": "afb69899796124effd42bfbd5c0f9352ae40b1ae26be0fbd7f8e0398b1130fd7",
+  "ed25519_public": "46f0ff78fa620f7a78c6df84f48989c055d421b9547dcaedee1ff0a684fa64d4",
+  "material": "cf8a829939a16f3238324b100cf556e946f0ff78fa620f7a78c6df84f48989c055d421b9547dcaedee1ff0a684fa64d4",
+  "x25519_private": "781793274aa1b13ecf5240cc4313e80378578ba5389b13cba9df148a2de3c471",
+  "x25519_public": "5a54b2733bda7d184dce3b1a747a1eb4cca82e6db971d88b26c8374f95433454",
+  "product": "0000214dbeb27d114f6d3b9e105fdf32018618ea54ac56dd2070e5bb859f9f1b",
+  "request_data": "5a54b2733bda7d184dce3b1a747a1eb4cca82e6db971d88b26c8374f9543345446f0ff78fa620f7a78c6df84f48989c055d421b9547dcaedee1ff0a684fa64d4",
+  "candidates_tried": 7968,
+  "unground_x25519_public": "d680fc44bd1e2eff7f3460acb5925efff87f047146c0f739bd934c805a436e1e",
+  "unground_product": "fa2365acc26789cfda74f7b3e8dcb732567e9b43f4ff25c0bd960ba462171224"
+ }
+}
