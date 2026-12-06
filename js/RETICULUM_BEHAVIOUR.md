@@ -1372,6 +1372,7 @@ The advertisement it refuses gets a refusal (context `07`).
 | the stamps of its own destinations (§13.2) | the application's storage, with the identity | as long as the identity |
 | its own ratchets (private) | the application's storage, signed (§4.3) | the newest 512 |
 | public keys and app data from announces | memory | the page's life; the application keeps its contacts' keys (LXMF) |
+| the link cost a destination's announce names (§13.2) | memory, and the application's storage with the contact's key | until its next announce, which replaces it; one without a good stamp leaves none |
 | ratchets announced by others | memory, and the application's storage for the destinations it keeps | used only while less than 30 days old, counted from when received |
 | links, requests waiting, Resources in flight | memory | until they end; nothing of a link survives the page |
 | paths | not kept | n/a |
@@ -1477,7 +1478,8 @@ tries on average. A cost of 0 has the target 2^256: anything is worth it.
 Tries are independent, so searches vary widely: one in ten takes more than
 2.3 times the average, one in a hundred more than 4.6 times.
 
-*Vector: `stamp_targets`.*
+*Vector: `stamp_targets`. Its `cost_bytes` give p high byte first; the
+announce extension carries p low byte first (§13.2).*
 
 ### 13.2 Announce stamps
 
