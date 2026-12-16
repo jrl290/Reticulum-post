@@ -624,10 +624,9 @@ trait RequestOutboundBatchTrait
         $queued = 0;
         foreach ($this->seedDestinations($interfaceId) as $destHex) {
             // The announce the path keeps, by the same rule as a path or cache
-            // request and as maintenance keeps one copy of it; with no path,
-            // or none of its copies stored, the newest copy. Either way only
-            // a copy that was accepted (validated or path_updated): never one
-            // the browser-row rule refused (archive/REGISTRATION-STAGE1.md §9).
+            // request and as maintenance keeps one copy of it, and only a copy
+            // that was accepted (validated or path_updated): never one the
+            // browser-row rule refused (archive/REGISTRATION-STAGE1.md §9).
             $rawStmt = $this->db->prepare($this->seedPathAnnounceSql());
             $rawStmt->bindValue(':dest', $destHex, PDO::PARAM_STR);
             $rawStmt->bindValue(':accepted', 'accepted', PDO::PARAM_STR);
@@ -635,16 +634,6 @@ trait RequestOutboundBatchTrait
             $rawStmt->bindValue(':path_updated', 'path_updated', PDO::PARAM_STR);
             $rawStmt->execute();
             $rawRow = $rawStmt->fetch(PDO::FETCH_ASSOC);
-            if (!is_array($rawRow)) {
-                $rawStmt = $this->db->prepare($this->seedNewestAnnounceSql());
-                $rawStmt->bindValue(':dest', $destHex, PDO::PARAM_STR);
-                $rawStmt->bindValue(':accepted', 'accepted', PDO::PARAM_STR);
-                $rawStmt->bindValue(':validated', 'validated', PDO::PARAM_STR);
-                $rawStmt->bindValue(':path_updated', 'path_updated', PDO::PARAM_STR);
-                $rawStmt->execute();
-                $rawRow = $rawStmt->fetch(PDO::FETCH_ASSOC);
-            }
-
             if (!is_array($rawRow)) continue;
             $rawBase64 = (string) ($rawRow['raw_base64'] ?? '');
             if ($rawBase64 === '') continue;
@@ -659,37 +648,50 @@ trait RequestOutboundBatchTrait
      * The up to 64 destinations seeding replays, newest accepted announce
      * first, excluding announces that came in on this interface (echoes).
      *
+     * Only those for which this node would answer a browser's path request
+     * from its own table: the path is usable (usablePathEntry()), the
+     * announce is the one it came from, and the next node can't have dropped
+     * it. A client takes an announce as a sign that there is a route, and
+     * what it sends to a destination without one is dropped here. The 64 are
+     * counted after this check, or the destinations behind a gateway that
+     * went quiet would use them up.
+     *
      * Read newest first in chunks of 256 rows, doubling to 4096, until 64
-     * destinations are found or the history ends. Until 2026-10-15 one
-     * SELECT DISTINCT destination_hash_hex ... ORDER BY packet_record_id
-     * did this; MySQL refuses it under ONLY_FULL_GROUP_BY (8.4's default
-     * sql_mode, error 3065), so every new interface's exchange failed there.
-     * GROUP BY ... ORDER BY MAX(packet_record_id) is standard but reads
-     * every announce: timed 2026-10-15 on 60K rows of retichat.com's width
-     * with 24K destinations, about 95 ms on SQLite and 120 ms on MySQL 8.4
-     * against 0.2 and 0.5 ms this way (one chunk). With fewer than 64
-     * destinations every form reads the whole history: 8 chunks, 90 ms, as
-     * the DISTINCT took.
+     * destinations are found or the history ends. The outer join keeps MySQL
+     * on that order: with an inner one and few paths it starts from the paths
+     * and sorts. Timed on 60K announces of 24K destinations: 0.6 ms on SQLite
+     * and 1.1 ms on MySQL 8.4 for one chunk, the usual case, and up to 0.2 s
+     * on either for the whole history, read when fewer than 64 qualify.
+     * GROUP BY ... ORDER BY MAX(packet_record_id) always reads the whole
+     * history, and MySQL refuses SELECT DISTINCT destination_hash_hex ...
+     * ORDER BY packet_record_id under ONLY_FULL_GROUP_BY (8.4's default
+     * sql_mode, error 3065).
      *
      * @return list<string>
      */
     private function seedDestinations(string $interfaceId): array
     {
+        $others = array_fill_keys($this->allOtherInterfaceIds($interfaceId), true);
         $stmt = $this->db->prepare(
-            'SELECT packet_record_id, destination_hash_hex
-             FROM inbound_packets
-             WHERE packet_type = 1
-               AND filter_status = :accepted
-               AND announce_status IN (:validated, :path_updated)
-               AND interface_id != :self_iface
-               AND packet_record_id < :before
-             ORDER BY packet_record_id DESC
+            'SELECT ip.packet_record_id, ip.destination_hash_hex, pe.interface_id, pe.updated_at
+             FROM inbound_packets ip
+             LEFT JOIN path_entries pe
+               ON pe.destination_hash_hex = ip.destination_hash_hex
+              AND pe.packet_hash_hex = ip.packet_hash_hex
+              AND pe.expires_at >= :now
+             WHERE ip.packet_type = 1
+               AND ip.filter_status = :accepted
+               AND ip.announce_status IN (:validated, :path_updated)
+               AND ip.interface_id != :self_iface
+               AND ip.packet_record_id < :before
+             ORDER BY ip.packet_record_id DESC
              LIMIT :chunk'
         );
         $destinations = [];
         $before = PHP_INT_MAX;
         $chunk = 256;
         while (true) {
+            $stmt->bindValue(':now', time(), PDO::PARAM_INT);
             $stmt->bindValue(':accepted', 'accepted', PDO::PARAM_STR);
             $stmt->bindValue(':validated', 'validated', PDO::PARAM_STR);
             $stmt->bindValue(':path_updated', 'path_updated', PDO::PARAM_STR);
@@ -697,12 +699,13 @@ trait RequestOutboundBatchTrait
             $stmt->bindValue(':before', $before, PDO::PARAM_INT);
             $stmt->bindValue(':chunk', $chunk, PDO::PARAM_INT);
             $stmt->execute();
-            $rows = $stmt->fetchAll(PDO::FETCH_NUM);
-            foreach ($rows as [$recordId, $destHex]) {
-                $before = (int) $recordId;
-                $destHex = (string) $destHex;
-                if ($destHex === '' || isset($destinations[$destHex])) continue;
-                $destinations[$destHex] = true;
+            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($rows as $row) {
+                $before = (int) $row['packet_record_id'];
+                if (!isset($others[(string) $row['interface_id']]) || $this->nextNodeMayHaveDroppedPath($row)) {
+                    continue;
+                }
+                $destinations[(string) $row['destination_hash_hex']] = true;
                 if (count($destinations) === 64) {
                     return array_keys($destinations);
                 }
@@ -735,26 +738,6 @@ trait RequestOutboundBatchTrait
                AND ip.announce_status IN (:validated, :path_updated)
                AND ip.raw_base64 IS NOT NULL
              ORDER BY ' . $this->announceCopyOrderSql('ip', 'pe') . '
-             LIMIT 1';
-    }
-
-    /**
-     * Seeding's pick for a destination with no path, or none of whose path's
-     * copies is stored: its newest accepted announce, validated or
-     * path_updated (until Stage 1 the newest accepted packet whatever its
-     * status, so a refused copy would have been seeded). The ORDER BY on the
-     * primary key with LIMIT 1 walks the history backwards and stops at the
-     * first match; the destinations come from the newest rows.
-     */
-    private function seedNewestAnnounceSql(): string
-    {
-        return 'SELECT raw_base64 FROM inbound_packets
-             WHERE destination_hash_hex = :dest
-               AND packet_type = 1
-               AND filter_status = :accepted
-               AND announce_status IN (:validated, :path_updated)
-               AND raw_base64 IS NOT NULL
-             ORDER BY packet_record_id DESC
              LIMIT 1';
     }
 }

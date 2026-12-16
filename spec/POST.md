@@ -430,6 +430,14 @@ random hex characters.
 - An undelivered packet older than `outbound_pending_max_age_seconds` (a day
   by default) is dropped.
 
+On the first exchange after a registration, the node also queues announces it
+has stored, for a browser or a gateway in poll mode: those of up to 64
+destinations, newest first, and none that the client itself sent. Each is for
+a destination the node has a usable path to: the path has not expired, the row
+it goes through is online or can be woken (§6.1), and the destination was last
+heard of less than 105 minutes ago or belongs to one of the node's own
+browsers. For any other destination the client sends a path request.
+
 ### 5.5 The idle answer
 
 An idle browser exchanges every second, so most exchanges carry nothing either

@@ -26,7 +26,7 @@
  *      §9 now finds seen, queues no announce on any row and its verdict is
  *      miss; a signed row's and a gateway row's are replayed as today;
  *  (4) a row registered after a refused copy of D's announce is seeded with
- *      D's last accepted copy, with D's path and without it;
+ *      D's last accepted copy, and with nothing for D once its path is gone;
  *  (5) a browser's own announces still make local destinations and are
  *      forwarded; a gateway row's and a PHP node peering row's behave as
  *      today;
@@ -404,13 +404,13 @@ $late = legacyRow($node, browser(), 'late');
 $node->seedInterfaceIfNew($late);
 check("with D's path: seeded with D's last accepted copy, not the refused one",
     $seededCopy($late) === $victimAnnounces[$who]['packet_hash_hex'], (string) $seededCopy($late));
-// With D's path gone, as the stale sweep leaves it, seeding takes D's newest
-// copy: the newest accepted one (until Stage 1 the newest whatever its status).
+// With D's path gone, as the stale sweep leaves it, D's stored announces
+// name a destination that this node can't reach.
 $db->prepare('DELETE FROM path_entries WHERE destination_hash_hex = :d')->execute([':d' => $d]);
 $later = legacyRow($node, browser(), 'later');
 $node->seedInterfaceIfNew($later);
-check("without D's path: seeded with D's newest accepted copy, not the newer refused one",
-    $seededCopy($later) === $victimAnnounces[$who]['packet_hash_hex'], (string) $seededCopy($later));
+$queued = q($db, 'SELECT queue_reason FROM outbound_packets WHERE interface_id = :i AND destination_hash_hex = :d', [':i' => $later, ':d' => $d]);
+check("without D's path: nothing is seeded for D", $queued === [], json_encode($queued));
 
 echo "\n(5) a browser's own announces still make local destinations; gateway rows as today\n";
 if ($signedHere) {

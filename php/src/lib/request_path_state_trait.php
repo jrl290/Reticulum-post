@@ -137,6 +137,7 @@ trait RequestPathStateTrait
      * Whether the next node on a path may have dropped it, as Reticulum 1.6
      * does when nothing was sent along it. A packet still goes out along the
      * path, but this node asks the network before it names it to a browser,
+     * leaves it out of what a new interface is given (seedDestinations()),
      * and takes any route that it hears of instead. Paths to this node's own
      * browsers have no such node on them.
      */

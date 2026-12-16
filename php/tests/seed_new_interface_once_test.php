@@ -34,6 +34,13 @@
  *       rows and more is seeded once, with the 63 destinations before it.
  *   (h) a reload, a registration that gets its old row back (signed, or a
  *       legacy browser naming its identity_hash), is seeded again, once.
+ *   (i) it is given only destinations this node has a usable path to, those
+ *       for which it answers a browser's path request from its own table.
+ *       Left out: a destination with no path, with an expired path, with a
+ *       path through an offline gateway, last heard of 105 minutes ago
+ *       through another node, or whose path's own announce is gone. One on a
+ *       browser of this node is given however long ago it announced. The 64
+ *       are counted after this check, and a gateway is given the same.
  *
  * On MySQL with ONLY_FULL_GROUP_BY in sql_mode (8.4's default) the seeding
  * query was a SELECT DISTINCT ordered by a column it did not select, error
@@ -120,6 +127,49 @@ function queuedAnnounces(PDO $db, string $row): array
     $st->execute([':i' => $row]);
 
     return array_map('strval', $st->fetchAll(PDO::FETCH_COLUMN));
+}
+
+/** The destinations whose announces are queued for $row. */
+function queuedDestinations(PDO $db, string $row): array
+{
+    $st = $db->prepare("SELECT destination_hash_hex FROM outbound_packets WHERE interface_id = :i AND queue_reason = 'relay_announce' ORDER BY packet_id");
+    $st->execute([':i' => $row]);
+
+    return array_map('strval', $st->fetchAll(PDO::FETCH_COLUMN));
+}
+
+/**
+ * The destination of $identity, which announces twice through $row; $change is
+ * then made to the rows that hold its second announce, the one its path keeps.
+ */
+function announcedTwice(Storage $s, PDO $db, string $row, array $identity, string $change = ''): string
+{
+    foreach ([60, 0] as $age) {
+        $a = AnnounceFixture::announce($identity, 'lxmf.delivery', 0, null, '', time() - $age);
+        RegFixture::capture(static fn () => AnnounceFixture::ingest($s, $row, $a['raw']));
+    }
+    if ($change !== '') {
+        $st = $db->prepare("$change WHERE packet_hash_hex = :h");
+        $st->execute([':h' => $a['packet_hash_hex']]);
+        if ($st->rowCount() !== 1) {
+            throw new RuntimeException("changed {$st->rowCount()} rows: $change");
+        }
+    }
+
+    return $a['dest_hex'];
+}
+
+/** Whether a path request for $destHex through $row is answered from this node's table. */
+function pathAnswered(Storage $s, PDO $db, string $row, string $destHex): bool
+{
+    $control = substr(hash('sha256', substr(hash('sha256', 'rnstransport.path.request', true), 0, 10), true), 0, 16);
+    $request = chr(0x08) . chr(0) . $control . chr(0x00) . (string) hex2bin($destHex) . random_bytes(16);
+    $db->prepare('DELETE FROM outbound_packets WHERE interface_id = :i')->execute([':i' => $row]);
+    RegFixture::capture(static fn () => AnnounceFixture::ingest($s, $row, $request));
+    $st = $db->prepare("SELECT COUNT(*) FROM outbound_packets WHERE interface_id = :i AND queue_reason = 'path_response'");
+    $st->execute([':i' => $row]);
+
+    return (int) $st->fetchColumn() === 1;
 }
 
 /** The exchange route's storage steps: seed, then the outbound batch it answers with. */
@@ -275,6 +325,63 @@ $legacyAgain = row($node, ['client' => 'rns-js', 'mode' => 1, 'identity_hash' =>
 check('(precondition) the legacy reload gets its row back', $legacyAgain === $legacy, "$legacyAgain vs $legacy");
 firstExchange($node, $legacy);
 check('a legacy reload is seeded again on its first exchange', sameSet(queuedAnnounces($db, $legacy), $expected), count(queuedAnnounces($db, $legacy)) . ' queued');
+
+echo "\n(i) only destinations this node has a usable path to\n";
+if ($mysql !== null) {
+    unset($node, $other, $db);
+    dropAllTables();
+}
+$node = storageAt($dir . '/paths.sqlite');
+$db = RegFixture::db($node);
+$gateway = row($node, RegFixture::pollGatewayMetadata(), 'gateway');
+$neighbour = RegFixture::identity();
+[$answer] = RegFixture::capture(static fn () => RegFixture::register($node, $neighbour));
+$setPath = static fn (string $column, int $secondsAgo): string => "UPDATE path_entries SET $column = " . (time() - $secondsAgo);
+$fresh = announcedTwice($node, $db, $gateway, RegFixture::identity());
+$onBrowser = announcedTwice($node, $db, (string) $answer['interface_id'], $neighbour, $setPath('updated_at', 6 * 86400));
+$usable = [
+    'with a fresh path' => $fresh,
+    'last heard of 104 minutes ago through the gateway' => announcedTwice($node, $db, $gateway, RegFixture::identity(), $setPath('updated_at', 104 * 60)),
+    "on one of this node's browsers, last heard of six days ago" => $onBrowser,
+];
+$unusable = [
+    'with no path' => announcedTwice($node, $db, $gateway, RegFixture::identity(), 'DELETE FROM path_entries'),
+    'with an expired path' => announcedTwice($node, $db, $gateway, RegFixture::identity(), $setPath('expires_at', 1)),
+    'last heard of 105 minutes ago through the gateway' => announcedTwice($node, $db, $gateway, RegFixture::identity(), $setPath('updated_at', 105 * 60)),
+    "whose path's own announce is gone, with an older one stored" => announcedTwice($node, $db, $gateway, RegFixture::identity(), 'DELETE FROM inbound_packets'),
+];
+$quietGateway = row($node, RegFixture::pollGatewayMetadata(), 'quiet gateway');
+$unusable['through a gateway that is offline'] = announcedTwice($node, $db, $quietGateway, RegFixture::identity());
+$goOffline = "UPDATE interfaces SET status = 'offline' WHERE interface_id = '$quietGateway'";
+$db->exec($goOffline);
+$reader = browserRow($node);
+firstExchange($node, $reader);
+$given = queuedDestinations($db, $reader);
+$asker = browserRow($node);
+foreach ($usable as $which => $dest) {
+    check("a new browser is given a destination $which", in_array($dest, $given, true));
+    check('...and a path request for it is answered', pathAnswered($node, $db, $asker, $dest));
+}
+foreach ($unusable as $which => $dest) {
+    check("not one $which", !in_array($dest, $given, true));
+    check('...nor is a path request for it answered', !pathAnswered($node, $db, $asker, $dest));
+}
+check('and nothing else', sameSet($given, array_values($usable)), count($given) . ' queued');
+announceThrough($node, $quietGateway, 70); // puts its row online again
+$db->exec($goOffline);
+$late = browserRow($node);
+firstExchange($node, $late);
+$given = queuedDestinations($db, $late);
+check('70 more announced last through the offline gateway do not use up the 64', sameSet($given, array_values($usable)), count($given) . ' queued');
+$newGateway = row($node, RegFixture::pollGatewayMetadata(), 'new gateway');
+$db->prepare('UPDATE path_entries SET interface_id = :i WHERE destination_hash_hex = :d')->execute([':i' => $newGateway, ':d' => $fresh]);
+$node->seedInterfaceIfNew($newGateway);
+$given = queuedDestinations($db, $newGateway);
+check('a new gateway is given the same, less the destination its own row leads to', sameSet($given, array_diff($usable, [$fresh])), count($given) . ' queued');
+$db->exec('DELETE FROM outbound_packets');
+$node->seedInterfaceIfNew($gateway);
+$given = queuedDestinations($db, $gateway);
+check('the gateway they came in through is given the one on the browser, none of its own', $given === [$onBrowser], count($given) . ' queued');
 
 echo "\n(f) rows from before the marker\n";
 $oldPath = $dir . '/live.sqlite';
