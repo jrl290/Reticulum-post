@@ -17,6 +17,13 @@ require_once __DIR__ . '/../src/lib/database.php';
 // Mock harness
 // ══════════════════════════════════════════════════════════════════════════
 
+// Declared in src/index.php, which the traits cannot pull in on their own.
+final class TransportConstantsStub
+{
+    public const UNUSED_PATH_LINGER = 6300;
+}
+class_alias('TransportConstantsStub', 'ReticulumPhp\\TransportConstants');
+
 class PathSelectionMockRouter
 {
     use \ReticulumPhp\RequestControlPlaneTrait;

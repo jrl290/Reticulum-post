@@ -1136,6 +1136,10 @@ final class TransportConstants
     // Transport.py:78: how long a discovery path request stays pending, i.e.
     // how long Transport.discovery_path_requests suppresses a repeat search.
     public const PATH_REQUEST_TIMEOUT = 15;
+
+    // How long after a destination's last announce Reticulum 1.6 nodes drop a
+    // path that nothing was sent along: 105 minutes, in seconds.
+    public const UNUSED_PATH_LINGER = 6300;
 }
 
 final class Storage

@@ -133,6 +133,22 @@ trait RequestPathStateTrait
         return $path;
     }
 
+    /**
+     * Whether the next node on a path may have dropped it, as Reticulum 1.6
+     * does when nothing was sent along it. A packet still goes out along the
+     * path, but this node asks the network before it names it to a browser,
+     * and takes any route that it hears of instead. Paths to this node's own
+     * browsers have no such node on them.
+     */
+    private function nextNodeMayHaveDroppedPath(array $path): bool
+    {
+        if (time() - (int) ($path['updated_at'] ?? 0) < TransportConstants::UNUSED_PATH_LINGER) {
+            return false;
+        }
+
+        return !$this->isBrowserInterface((string) ($path['interface_id'] ?? ''));
+    }
+
     private function deletePathEntry(string $destinationHashHex): void
     {
         $stmt = $this->db->prepare('DELETE FROM path_entries WHERE destination_hash_hex = :destination_hash_hex');

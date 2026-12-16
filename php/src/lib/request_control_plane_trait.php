@@ -81,6 +81,11 @@ trait RequestControlPlaneTrait
         return $ids;
     }
 
+    private function isBrowserInterface(string $interfaceId): bool
+    {
+        return ((string) ($this->interfaceMetadata($interfaceId)['client'] ?? '')) === 'rns-js';
+    }
+
     private function processAcceptedPathRequest(string $interfaceId, string $rawBase64, array $packet): array
     {
         $payload = base64_decode((string) ($packet['payload_base64'] ?? ''), true);
@@ -123,6 +128,11 @@ trait RequestControlPlaneTrait
             }
         }
 
+        $isLocalClient = $this->isBrowserInterface($interfaceId);
+        if ($path !== null && $isLocalClient && $this->nextNodeMayHaveDroppedPath($path)) {
+            $path = null;
+        }
+
         if ($path === null) {
             // Python Transport.path_request() gateway procedure
             // (Transport.py lines 2910-2940):
@@ -137,9 +147,6 @@ trait RequestControlPlaneTrait
             //      interfaces, as that creates amplification loops.
             //
             //   3. From transit with no local clients: ignore.
-            $metadata = $this->interfaceMetadata($interfaceId);
-            $isLocalClient = ((string) ($metadata['client'] ?? '') === 'rns-js');
-
             if ($isLocalClient) {
                 // Case 1: local client → forward to all interfaces
                 $queued = $this->forwardPathRequestPacket($interfaceId, $rawBase64, $packet);
@@ -505,7 +512,8 @@ trait RequestControlPlaneTrait
             $reason = 'new_destination';
             $randomBlobs = [$randomHashHex];
         } else {
-            $currentUsable = $this->usablePathEntry($destinationHashHex) !== null;
+            $currentUsable = $this->usablePathEntry($destinationHashHex) !== null
+                && !$this->nextNodeMayHaveDroppedPath($current);
             $currentNextHopHex = strtolower((string) ($current['next_hop_hex'] ?? ''));
             $currentInterfaceId = (string) ($current['interface_id'] ?? '');
             $incomingTransportIdHex = $packet['transport_id_hex'] === null ? null : strtolower((string) $packet['transport_id_hex']);

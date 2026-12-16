@@ -11,6 +11,7 @@ declare(strict_types=1);
  *   3. Transit, no local clients → IGNORE
  *   4. Tag dedup → duplicate tag → IGNORE
  *   5. Known path → answer with path response
+ *   5b. Known path last heard of 105 minutes ago → a browser's request goes on
  *   6. Requestor is next hop → IGNORE
  *
  * Run with: php tests/gateway_path_request_test.php
@@ -30,6 +31,7 @@ final class TransportConstantsStub
     public const DEFAULT_PER_HOP_TIMEOUT_SECONDS = 6;
     public const PATH_REQUEST_MI = 20;
     public const PATH_REQUEST_TIMEOUT = 15;
+    public const UNUSED_PATH_LINGER = 6300;
 }
 class_alias('TransportConstantsStub', 'ReticulumPhp\\TransportConstants');
 
@@ -471,6 +473,30 @@ assertEq('reason is known_path_response', 'known_path_response', $reason);
 assertEq('queued is 1', 1, $queued);
 assertEq('outbound reason is path_response', 'path_response', $router->outboundQueue[0]['reason']);
 assertEq('outbound target is local_client_1', 'local_client_1', $router->outboundQueue[0]['interface_id']);
+
+// ══════════════════════════════════════════════════════════════════════════
+// Test 5b: Known path last heard of 105 minutes ago
+//
+// Reticulum 1.6 nodes drop a path that nothing was sent along 105 minutes
+// after the destination's last announce, so the next node may no longer have
+// this one. A browser's request goes on to the network.
+// ══════════════════════════════════════════════════════════════════════════
+
+echo "\n── Test 5b: Known path last heard of 105 minutes ago ──\n";
+
+$router->ifaceMetadata['local_client_2'] = ['client' => 'rns-js', 'mode' => 1];
+foreach ([
+    'ten seconds before that' => [6290, 'iface_backbone', 'local_client_1', 'response_queued'],
+    'from a browser' => [6300, 'iface_backbone', 'local_client_1', 'forwarded'],
+    'from a browser, a path to another browser' => [6300, 'local_client_2', 'local_client_1', 'response_queued'],
+    'from another node' => [6300, 'iface_backbone', 'iface_peer', 'response_queued'],
+] as $case => [$age, $over, $from, $expected]) {
+    $router->pathTable[$requestedDest]['updated_at'] = time() - $age;
+    $router->pathTable[$requestedDest]['interface_id'] = $over;
+    $pkt = makePathRequestPacket($requestedDest);
+    [$status] = $router->testProcessPathRequest($from, makeRawBase64ForPacket($pkt), $pkt);
+    assertEq($case, $expected, $status);
+}
 
 // ══════════════════════════════════════════════════════════════════════════
 // Test 6: Requestor is next hop → IGNORE

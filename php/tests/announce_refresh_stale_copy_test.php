@@ -22,7 +22,10 @@
  *   (4) the copy the path keeps, at its hop count, is still relayed as the
  *       refresh, once;
  *   (5) a cache request for a stored copy past the hop limit does not replay
- *       it, while one for a stored copy within the limit does.
+ *       it, while one for a stored copy within the limit does;
+ *   (6) a path last heard of 105 minutes ago, which the next node may have
+ *       dropped, gives way to a longer one for the same emission: the network's
+ *       answer to the path request that a browser then made. It is relayed.
  *
  * Run: php tests/announce_refresh_stale_copy_test.php
  */
@@ -61,13 +64,13 @@ function randomBlob(int $emitted): string
     return random_bytes(5) . substr(pack('J', $emitted), 3, 5);
 }
 
-/** HEADER_2, in transport from $transportId, SINGLE, ANNOUNCE, context NONE. */
-function announceRaw(string $randomBlob, int $wireHops, string $transportId): string
+/** HEADER_2, in transport from $transportId, SINGLE, ANNOUNCE. $context is NONE or PATH_RESPONSE. */
+function announceRaw(string $randomBlob, int $wireHops, string $transportId, int $context = 0x00): string
 {
     global $edSecret, $publicKey, $nameHash, $destinationHash;
     $appData = 'stale copy test';
     $signature = sodium_crypto_sign_detached($destinationHash . $publicKey . $nameHash . $randomBlob . $appData, $edSecret);
-    return chr((1 << 6) | (1 << 4) | 1) . chr($wireHops) . $transportId . $destinationHash . chr(0x00)
+    return chr((1 << 6) | (1 << 4) | 1) . chr($wireHops) . $transportId . $destinationHash . chr($context)
         . $publicKey . $nameHash . $randomBlob . $signature . $appData;
 }
 
@@ -131,11 +134,11 @@ function path(): array
     return is_array($row) ? $row : [];
 }
 
-/** Put the last relay 301 s back, past announce_refresh_seconds (300). */
-function clockPastRefresh(): int
+/** Put the last relay back, by default past announce_refresh_seconds (300). */
+function clockPastRefresh(int $seconds = 301): int
 {
     global $db, $destinationHex;
-    $at = time() - 301;
+    $at = time() - $seconds;
     $db->prepare('UPDATE path_entries SET updated_at = :u WHERE destination_hash_hex = :d')->execute([':u' => $at, ':d' => $destinationHex]);
     return $at;
 }
@@ -209,6 +212,17 @@ $r = deliver($browser1, cacheRequestRaw(hex2bin($hashY)));
 check('the copy past the limit is not replayed', ($r['summary']['cache_requests_replayed'] ?? -1) === 0 && $r['rows'] === [], json_encode($r));
 $r = deliver($browser1, cacheRequestRaw(hex2bin($hashX)));
 check('a copy within the limit is replayed (the request works)', ($r['summary']['cache_requests_replayed'] ?? -1) === 1 && $r['rows'] !== [], json_encode($r));
+
+// ── (6) a path last heard of 105 minutes ago ─────────────────────────────
+echo "(6) a path that the next node may have dropped gives way to a longer one\n";
+clockPastRefresh(6290);
+$r = deliver($gateway, announceRaw($blobX, 5, $gatewayTransportId, 0x0B)); // 6 hops here
+check('ten seconds before that: ignored', $r['reason'] === 'announce_ignored' && notRelayed($r) && (int) path()['hops'] === 4, json_encode($r));
+clockPastRefresh(6300);
+$r = deliver($gateway, announceRaw($blobX, 5, $gatewayTransportId, 0x0B));
+check('validated / unusable_path_replaced', [$r['status'], $r['reason']] === ['validated', 'unusable_path_replaced'], "{$r['status']} / {$r['reason']}");
+check('relayed once to each browser', relayedToEachBrowser($r), json_encode($r));
+check('the path is 6 hops, heard of now', (int) path()['hops'] === 6 && (int) path()['updated_at'] >= $now, json_encode(path()));
 
 echo "\n$pass passed, $fail failed\n";
 exit($fail === 0 ? 0 : 1);

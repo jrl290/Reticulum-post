@@ -52,6 +52,7 @@ if (!class_exists('ReticulumPhp\\TransportConstants')) {
         public const DEFAULT_PER_HOP_TIMEOUT_SECONDS = 6;
         public const PATH_REQUEST_MI = 20;
         public const PATH_REQUEST_TIMEOUT = 15;
+    public const UNUSED_PATH_LINGER = 6300;
     }
     class_alias('TransportConstantsStubForLinkTest', 'ReticulumPhp\\TransportConstants');
 }
