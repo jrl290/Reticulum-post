@@ -165,7 +165,9 @@ Stock RNS 1.5.2 and LXMF 1.1.1 in the workspace's `.venv` were used only as
 packages: their version and licence metadata (`pip show`), the names of
 their command-line tools, `rnsd --help`, and RNS's public API as its manual
 documents it, written from memory in `test/e2e/peer.py`. Neither their
-source nor the manual was opened.
+source nor the manual was opened. Stock RNS 1.6.2, in an environment of its
+own, was used the same way on 2026-12-16: its `rnsd` and the same `peer.py`,
+in the end-to-end run, and the time its `announce()` takes to return.
 
 ## Not read
 
@@ -183,7 +185,7 @@ of Retichat-js `lib/rns/` or `lib/shims/`, or its tests.
 API and nothing else; the stamps' SHA-256 is its own (`reticulum/sha256.js`). The tests use Node's built-in modules (`node:test`,
 `node:assert`, `node:fs`, `node:path`, `node:url`, `node:child_process`,
 `node:http`, `node:net`, `node:os`, `node:readline`, `node:crypto`,
-`node:module`). The end-to-end run uses stock RNS 1.5.2
+`node:module`). The end-to-end run uses stock RNS, 1.5.2 or 1.6.2
 (`rnsd`, and `test/e2e/peer.py`, written against RNS's public API), PHP and
 this repository's `php/` and `PostInterface.py`. See
 `THIRD_PARTY_NOTICES.md`.

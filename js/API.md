@@ -440,5 +440,5 @@ Ed25519 public keys come from a JWK export of the private key.
 | Command (in `js/`) | What it runs |
 |---|---|
 | `npm test` | the vectors, the behaviour tests, the POST tests and the stamp tests, under Node |
-| `npm run e2e` | the end-to-end run: a local PHP node (`php -S`, SQLite), stock `rnsd` 1.5.2 with `PostInterface`, and a stock RNS peer, each in its own folder; `E2E_DIR`, `RETICULUM_VENV`, `PHP_BINARY` set where they are |
+| `npm run e2e` | the end-to-end run: a local PHP node (`php -S`, SQLite), stock `rnsd` with `PostInterface`, and a stock RNS peer, each in its own folder; `E2E_DIR`, `RETICULUM_VENV`, `PHP_BINARY` set where they are. It uses the RNS of `RETICULUM_VENV` and says which that is; 1.5.2 and 1.6.2 pass |
 | `npm run e2e:browser` | the same, with the scenario in a browser page whose address it prints |

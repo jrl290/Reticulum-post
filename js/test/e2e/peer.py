@@ -2,10 +2,10 @@
 # Copyright (c) 2026 James LaFarge
 #
 # The stock RNS peer of the end-to-end run (js/test/e2e/run.js). It uses
-# only RNS 1.5.2's public API, as an application would: one destination,
-# e2e.peer, with ratchets, proving every packet, answering /e2e/echo, taking
-# every Resource. It takes commands as JSON lines on stdin and says what
-# happens as JSON lines on stdout.
+# only RNS's public API, as an application would: one destination, e2e.peer,
+# with ratchets, proving every packet, answering /e2e/echo, taking every
+# Resource. It takes commands as JSON lines on stdin and says what happens as
+# JSON lines on stdout.
 #
 #   python -I peer.py <config dir> <rnsd's TCP port>
 
@@ -102,7 +102,7 @@ def main():
 
     RNS.Transport.register_announce_handler(Announces())
 
-    say("ready", destination=dest.hash.hex(), identity=identity.hash.hex())
+    say("ready", rns=RNS.__version__, destination=dest.hash.hex(), identity=identity.hash.hex())
 
     def browser_destination(hex_hash):
         h = bytes.fromhex(hex_hash)

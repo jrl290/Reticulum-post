@@ -12,8 +12,8 @@ web client builds on. It is written from two descriptions:
 Whoever writes it works from these descriptions and their vectors alone, and
 does not open the source of the Python reference implementation of Reticulum
 (RNS), the web client's earlier library, or any port. The library is MIT, like
-the rest of this repository, and is checked against stock RNS 1.5.2 and LXMF
-1.1.1 through a PHP node. Where a browser's WebCrypto lacks X25519 or
+the rest of this repository, and is checked against stock RNS 1.5.2 and 1.6.2,
+and LXMF 1.1.1, through a PHP node. Where a browser's WebCrypto lacks X25519 or
 Ed25519, it uses @noble/curves (MIT), kept in `reticulum/vendor/`; see
 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 

@@ -9,15 +9,16 @@
 //
 // It starts, each in its own folder under one work folder:
 //   - a PHP node: a copy of php/src under `php -S`, on SQLite;
-//   - a stock rnsd 1.5.2 with this repository's PostInterface (poll mode)
-//     joining it to the node, and a TCP server interface for the peer;
+//   - a stock rnsd with this repository's PostInterface (poll mode) joining
+//     it to the node, and a TCP server interface for the peer;
 //   - a stock RNS peer (peer.py) on its own config folder, through rnsd.
 // Then it runs scenario.js against them, and stops everything.
 //
 // Environment: E2E_DIR (the work folder; a new temporary one by default),
-// RETICULUM_VENV (the Python environment with rns 1.5.2; by default the
-// .venv beside this repository), PHP_BINARY (default `php`), E2E_KEEP=1
-// (leave the processes' logs and folders in place).
+// RETICULUM_VENV (the Python environment whose rns the run uses, 1.5.2 or
+// 1.6.2; by default the .venv beside this repository; nothing is written to
+// it), PHP_BINARY (default `php`), E2E_KEEP=1 (leave the processes' logs and
+// folders in place).
 // No RNS instance ever uses ~/.reticulum.
 
 import { spawn } from 'node:child_process';
@@ -254,7 +255,7 @@ async function main() {
       '',
     ].join('\n'),
   );
-  start('rnsd', path.join(venv, 'bin', 'rnsd'), ['--config', rnsdDir], { env: { PYTHONUNBUFFERED: '1' } });
+  start('rnsd', path.join(venv, 'bin', 'rnsd'), ['--config', rnsdDir], { env: { PYTHONUNBUFFERED: '1', PYTHONDONTWRITEBYTECODE: '1' } });
   await waitFor("rnsd's PostInterface registering at the node", 30, async () => {
     const h = await health(nodeUrl);
     return h && h.php_interface_registry.summary.online >= 1;
@@ -263,7 +264,7 @@ async function main() {
   checkPostInterfaceLoaded(rnsdDir, path.join(repo, 'python', 'RNS', 'Interfaces', 'PostInterface.py'));
 
   // The stock RNS peer.
-  const peerProcess = start('peer', path.join(venv, 'bin', 'python'), ['-I', path.join(here, 'peer.py'), path.join(work, 'peer'), String(tcpPort)], { stdin: true, stdout: true });
+  const peerProcess = start('peer', path.join(venv, 'bin', 'python'), ['-I', '-B', path.join(here, 'peer.py'), path.join(work, 'peer'), String(tcpPort)], { stdin: true, stdout: true });
   const peer = new PeerControl(peerProcess.child, path.join(work, 'peer-events.log'));
 
   let outcome;
@@ -272,7 +273,7 @@ async function main() {
     const pageUrl = `http://127.0.0.1:${pagePort}/js/test/e2e/page.html`;
     console.log(`open this page in a browser: ${pageUrl}`);
     writeFileSync(path.join(work, 'page-url.txt'), pageUrl + '\n');
-    outcome = await Promise.race([page.result, new Promise((r) => setTimeout(() => r({ error: 'the page sent no result within 15 minutes' }), 15 * 60 * 1000))]);
+    outcome = await Promise.race([page.result, new Promise((r) => setTimeout(() => r({ error: 'the page sent no result within 25 minutes' }), 25 * 60 * 1000))]);
     page.server.close();
   } else {
     const { runScenario } = await import('./scenario.js');

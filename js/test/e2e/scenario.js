@@ -2,8 +2,9 @@
 // Copyright (c) 2026 James LaFarge
 //
 // The end-to-end scenario: this library, through a PHP node and a stock
-// rnsd 1.5.2 with PostInterface, against a stock RNS peer (peer.py). The
-// same module runs under Node (run.js) and in a real browser page
+// rnsd with PostInterface, against a stock RNS peer (peer.py), both of the
+// version run.js finds in its Python environment (1.5.2 and 1.6.2 pass).
+// The same module runs under Node (run.js) and in a real browser page
 // (page.html). `peer` is the peer's control: `command(obj)` and
 // `next(event, { where, seconds })`.
 //
@@ -11,12 +12,15 @@
 // side, requests and responses both ways, a multi-part Resource each way,
 // and the proof of a directly sent packet each way.
 
-import { Endpoint, Identity } from '../../reticulum/index.js';
-import { toHex, utf8 } from '../../reticulum/bytes.js';
+import { Endpoint, Identity, takeStampOff } from '../../reticulum/index.js';
+import { fromHex, toHex, utf8 } from '../../reticulum/bytes.js';
 import { sha256, systemRandom } from '../../reticulum/crypto.js';
 import { PostInterface } from '../../post/post_interface.js';
 
 const STEP_SECONDS = 30; // a bound that turns a step that never ends into a failure, never a pass
+// The same, for the peer's first announce: RNS 1.6.2 sends it once it has
+// found the destination's stamp, a search with no upper limit to its time.
+const FIRST_ANNOUNCE_SECONDS = 600;
 
 function within(promise, what, seconds = STEP_SECONDS) {
   let timer;
@@ -42,8 +46,8 @@ function announceFrom(endpoint, hashHex, where = () => true) {
 const text = (bytes) => new TextDecoder().decode(bytes);
 
 /** Waits (bounded) until the node's /health says `ready(health)`. */
-async function nodeReady(url, ready, what) {
-  const deadline = Date.now() + STEP_SECONDS * 1000;
+async function nodeReady(url, ready, what, seconds) {
+  const deadline = Date.now() + seconds * 1000;
   for (;;) {
     try {
       const health = await (await fetch(`${url}/health`)).json();
@@ -51,7 +55,7 @@ async function nodeReady(url, ready, what) {
     } catch {
       // not answering yet
     }
-    if (Date.now() > deadline) throw new Error(`${what}: not within ${STEP_SECONDS} s`);
+    if (Date.now() > deadline) throw new Error(`${what}: not within ${seconds} s`);
     await new Promise((r) => setTimeout(r, 100));
   }
 }
@@ -79,9 +83,12 @@ export async function runScenario({ url, peer, say = (line) => console.log(line)
   // The peer announces first, so that the network knows its path before the browser comes.
   const ready = await peer.next('ready', { seconds: 60 });
   const peerHex = ready.destination;
+  say(`stock RNS ${ready.rns}`);
   await peer.command({ cmd: 'announce', app_data: toHex(utf8('peer')) });
   await peer.next('announced');
-  await nodeReady(url, (h) => h.queues.known_destinations >= 1, "the PHP node learning the peer's announce");
+  const announcedAt = Date.now();
+  await nodeReady(url, (h) => h.queues.known_destinations >= 1, "the PHP node learning the peer's announce", FIRST_ANNOUNCE_SECONDS);
+  say(`  the peer's announce reached the node after ${((Date.now() - announcedAt) / 1000).toFixed(1)} s`);
 
   // The browser connects: a signed registration, then exchanges.
   const identity = await Identity.create();
@@ -103,10 +110,13 @@ export async function runScenario({ url, peer, say = (line) => console.log(line)
   const viaPath = await within(answered, 'the answer to the path request');
   expect(text(viaPath.appData) === 'peer', 'a path request, answered with the peer announce', `path response ${viaPath.pathResponse}, ${viaPath.hops} hops, ratchet ${viaPath.ratchet ? 'yes' : 'no'}`);
 
-  // Announces both ways.
+  // Announces both ways. The browser's carries its stamp, without which RNS
+  // 1.6.2 drops it; 1.5.2 hands the stamp on as the end of the app data.
+  await dest.makeStamp();
   await dest.announce(utf8('browser'));
   const heard = await peer.next('announce_heard', { where: (e) => e.destination === dest.hashHex });
-  expect(heard.app_data === toHex(utf8('browser')), 'the peer heard the browser announce (with a ratchet)');
+  const { appData: heardAppData } = takeStampOff(fromHex(heard.app_data), dest.stampMaterial);
+  expect(toHex(heardAppData) === toHex(utf8('browser')), 'the peer heard the browser announce (with a ratchet)');
   const again = announceFrom(endpoint, peerHex, (a) => !a.pathResponse);
   await peer.command({ cmd: 'announce', app_data: toHex(utf8('peer again')) });
   const plain = await within(again, "the peer's announce");
