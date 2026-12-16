@@ -20,7 +20,8 @@ import { PostInterface } from '../../post/post_interface.js';
 const STEP_SECONDS = 30; // a bound that turns a step that never ends into a failure, never a pass
 // The same, for the peer's first announce: RNS 1.6.2 sends it once it has
 // found the destination's stamp, a search with no upper limit to its time.
-const FIRST_ANNOUNCE_SECONDS = 600;
+// The searches timed for this bound took from 17 seconds to 10 minutes.
+const FIRST_ANNOUNCE_SECONDS = 30 * 60;
 
 function within(promise, what, seconds = STEP_SECONDS) {
   let timer;

@@ -273,7 +273,7 @@ async function main() {
     const pageUrl = `http://127.0.0.1:${pagePort}/js/test/e2e/page.html`;
     console.log(`open this page in a browser: ${pageUrl}`);
     writeFileSync(path.join(work, 'page-url.txt'), pageUrl + '\n');
-    outcome = await Promise.race([page.result, new Promise((r) => setTimeout(() => r({ error: 'the page sent no result within 25 minutes' }), 25 * 60 * 1000))]);
+    outcome = await Promise.race([page.result, new Promise((r) => setTimeout(() => r({ error: 'the page sent no result within 45 minutes' }), 45 * 60 * 1000).unref())]);
     page.server.close();
   } else {
     const { runScenario } = await import('./scenario.js');
