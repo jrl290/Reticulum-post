@@ -181,21 +181,47 @@ test('an announce with a different key for a known address is refused (§6.3)', 
   assert.ok(side.endpoint.known(hash).identity.sameAs(impostor));
 });
 
-test('the application learns which of its announces the interface lost, and whether one left the device (§5.7)', async () => {
+test('the application learns which of its announces the node took and which the interface lost, and whether one left the device (§5.7)', async () => {
   const side = makeEndpoint({ random: new ScriptedRandom({ fallback: true }) });
   const dest = await side.endpoint.addDestination(await Identity.create(), 'test.app');
   const lost = [];
-  for (let i = 0; i < 4; i++) await dest.announce(null, { onLost: (report) => lost.push(report) });
+  const carried = [];
+  for (let i = 0; i < 4; i++) await dest.announce(null, { onLost: (report) => lost.push(report), onCarried: (report) => carried.push(report) });
   const [taken, failed, unsent, abandoned] = side.iface.sent.map((s) => s.hash);
+  await settle(side.endpoint);
+  assert.deepEqual(carried, [], 'the interface has them all, and has said nothing of their node');
   side.iface.sink.carried([taken]);
   side.iface.sink.lost({ hashes: [taken, failed, unsent], unsent: [unsent] });
   side.iface.sink.lost({ hashes: [abandoned], abandoned: true });
   await settle(side.endpoint);
+  side.iface.sink.carried([taken, failed, abandoned]);
+  await settle(side.endpoint);
+  assert.deepEqual(carried, [{ hash: taken }], 'once, and not for one reported lost');
   assert.deepEqual(lost, [
     { hash: failed, abandoned: false, unsent: false },
     { hash: unsent, abandoned: false, unsent: true },
     { hash: abandoned, abandoned: true, unsent: false },
   ]);
+});
+
+test('a callback that throws is logged, and the packets reported with its announce are told all the same; one that asked for nothing hears nothing (§5.7)', async () => {
+  const side = makeEndpoint({ random: new ScriptedRandom({ fallback: true }) });
+  const dest = await side.endpoint.addDestination(await Identity.create(), 'test.app');
+  const carried = [];
+  const broken = () => {
+    throw new Error('the application failed');
+  };
+  await dest.announce();
+  await dest.announce(null, { onCarried: broken });
+  await dest.announce(null, { onCarried: ({ hash }) => carried.push(hash) });
+  const hashes = side.iface.sent.map((s) => s.hash);
+  side.iface.sink.carried(hashes);
+  await settle(side.endpoint);
+  assert.deepEqual(carried, [hashes[2]]);
+  assert.deepEqual(
+    side.endpoint.log.lines.filter((l) => l.level === 'error').map((l) => l.message),
+    ['telling that an announce was carried failed'],
+  );
 });
 
 // ---- §6.4 path requests -----------------------------------------------------------

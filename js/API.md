@@ -144,7 +144,7 @@ Options of `addDestination`:
 
 | Member | What it does |
 |---|---|
-| `announce(appData = null, { onLost })` | Rotates ratchets when due, signs and sends the announce (§6.2), with the stamp extension after the app data once the destination has a stamp (§13.2). Gives the bytes sent. `onLost({ hash, abandoned, unsent })` is called if the interface reports later that the announce will never leave (§5.7): `unsent` when it never left the device, `abandoned` when the node may have taken it. |
+| `announce(appData = null, { onLost, onCarried })` | Rotates ratchets when due, signs and sends the announce (§6.2), with the stamp extension after the app data once the destination has a stamp (§13.2). Gives the bytes sent. The interface reports later what became of them (§5.7): `onCarried({ hash })` is called when its node has taken the announce, and `onLost({ hash, abandoned, unsent })` when it will never leave: `unsent` when it never left the device, `abandoned` when the node may have taken it. A PostInterface says nothing more of what its node took once `disconnect()` was called. |
 | `useStamp(stamp)` | Gives it the stamp kept for it (below, Stamps). Throws `invalid` for a stamp that is not 14 bytes worth 25 over its material. |
 | `makeStamp({ signal, onProgress })` | Searches for its stamp, uses it, and gives it back to keep (below, Stamps). |
 | `stamp`, `stampMaterial` | Its stamp (14 bytes) or null; the 90 bytes its stamp is made over. |

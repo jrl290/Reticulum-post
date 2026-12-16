@@ -140,6 +140,15 @@ a lost announce: the same commit's change to `LXMF_BEHAVIOUR.md`, its §1, §3,
 of its scripts that make an `Endpoint`, ask for a path or name the stamp
 search, found with grep (two of them in `app.js`).
 
+For telling the application that the node took its announce (the same branch
+and day), from the same branch at
+`9bde8ad3027d066efa6dd5b2bfe7fb68e1862011`: that commit's change to
+`js/RETICULUM_BEHAVIOUR.md`, read as a diff, and `post/post_interface.js` as
+far as it queues, sends and reports packets. From Retichat-js at
+`66e0654e42c28b1acef693f5ed97100e82fa6455`: that commit's change to
+`LXMF_BEHAVIOUR.md`, read as a diff. By then the same session had also read
+the parts of Retichat-js `app.js` that connect, announce and disconnect.
+
 From the workspace:
 
 - `DESIGN_PRINCIPLES.md` (modified 2026-11-23 17:26; SHA-256 begins
