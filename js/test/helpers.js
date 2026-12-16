@@ -96,8 +96,9 @@ export class MemoryInterface {
   }
 }
 
-/** An endpoint on virtual time with scripted randomness and a memory interface. */
-export function makeEndpoint({ clock = new VirtualClock(), random = new ScriptedRandom(), log = quietLog(), decompress = null, name } = {}) {
+/** An endpoint on virtual time with scripted randomness and a memory interface. `transportId` is what it draws first, when it is made (§6.4). */
+export function makeEndpoint({ clock = new VirtualClock(), random = new ScriptedRandom(), log = quietLog(), decompress = null, name, transportId = new Uint8Array(16) } = {}) {
+  random.queue.unshift(transportId);
   const endpoint = new Endpoint({ clock, random: random.fn, log, decompress });
   const iface = new MemoryInterface(name);
   endpoint.attach(iface);

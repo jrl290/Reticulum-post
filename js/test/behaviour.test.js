@@ -181,6 +181,35 @@ test('an announce with a different key for a known address is refused (§6.3)', 
   assert.ok(side.endpoint.known(hash).identity.sameAs(impostor));
 });
 
+test('the application learns which of its announces the interface lost, and whether one left the device (§5.7)', async () => {
+  const side = makeEndpoint({ random: new ScriptedRandom({ fallback: true }) });
+  const dest = await side.endpoint.addDestination(await Identity.create(), 'test.app');
+  const lost = [];
+  for (let i = 0; i < 4; i++) await dest.announce(null, { onLost: (report) => lost.push(report) });
+  const [taken, failed, unsent, abandoned] = side.iface.sent.map((s) => s.hash);
+  side.iface.sink.carried([taken]);
+  side.iface.sink.lost({ hashes: [taken, failed, unsent], unsent: [unsent] });
+  side.iface.sink.lost({ hashes: [abandoned], abandoned: true });
+  await settle(side.endpoint);
+  assert.deepEqual(lost, [
+    { hash: failed, abandoned: false, unsent: false },
+    { hash: unsent, abandoned: false, unsent: true },
+    { hash: abandoned, abandoned: true, unsent: false },
+  ]);
+});
+
+// ---- §6.4 path requests -----------------------------------------------------------
+
+test('a path request not answered 5 s after it was sent is logged once, on a fast connection (§2.7)', async () => {
+  const p = await pair({ latency: 0 });
+  p.alice.endpoint.setConnectionRoundTrip(0.4);
+  await p.alice.endpoint.requestPath(p.dest.hash);
+  await advance(p.clock, 5, ...p.all);
+  assert.equal(ruleLines(p.alice).length, 0);
+  await advance(p.clock, 1, ...p.all);
+  assert.deepEqual(ruleLines(p.alice).map((l) => l.message), ['Too slow: a path request being answered: nothing within 5 s of its start']);
+});
+
 // ---- §8 links ---------------------------------------------------------------------
 
 test('the responder refuses a link request of the wrong length or mode (§8.1)', async () => {

@@ -2,15 +2,15 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 James LaFarge
 //
-// Writes reticulum/stamp_search.js: the inner loop of the announce stamp
-// search (RETICULUM_BEHAVIOUR.md §13.2), with every round and schedule word
-// of SHA-256 written out.
+// Writes reticulum/stamp_search.js: the inner loop of the stamp searches for
+// announces and path requests (RETICULUM_BEHAVIOUR.md §13.2, §13.4), with
+// every round and schedule word of SHA-256 written out.
 //
 //   node tools/make_stamp_search.mjs           # write
 //   node tools/make_stamp_search.mjs --check   # compare with the file
 //
-// An announce stamp's candidates differ only in a counter, word 9 of the last
-// block (stamps.js). On an M1 under Node 26.11, a search tried about 5.8
+// A search's candidates differ only in a counter, word 9 of the last block
+// (stamps.js). On an M1 under Node 26.11, a search tried about 5.8
 // million candidates a second with the rounds written out, and 3.3 million
 // with them in a loop. The code is written out here, ahead of time, rather
 // than made with new Function() when the page loads, which a
@@ -27,7 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { K } from '../reticulum/sha256.js';
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'reticulum', 'stamp_search.js');
-/** The word of the last block that holds the counter, for 90 bytes of material and a 14-byte stamp. */
+/** The word of the last block that holds the counter: inside the 14-byte stamp after an announce's 90 bytes of material, and after a path request's 32. */
 export const COUNTER_WORD = 9;
 
 const rotr = (x, n) => `((${x} >>> ${n}) | (${x} << ${32 - n}))`;
@@ -103,10 +103,11 @@ export function generate() {
 // Copyright (c) 2026 James LaFarge
 //
 // Written by tools/make_stamp_search.mjs: change that, and run it again,
-// rather than this file. It is the inner loop of the announce stamp search
-// (RETICULUM_BEHAVIOUR.md §13.2; stamps.js), SHA-256's rounds written out.
+// rather than this file. It is the inner loop of the stamp searches for
+// announces and path requests (RETICULUM_BEHAVIOUR.md §13.2, §13.4;
+// stamps.js), SHA-256's rounds written out.
 
-/** The word of the last block that holds the counter: stamp bytes 10 to 13. */
+/** The word of the last block that holds the counter: bytes 10 to 13 of an announce's stamp, 4 to 7 of a path request's. */
 export const COUNTER_WORD = ${COUNTER_WORD};
 
 /**
@@ -118,7 +119,7 @@ export const COUNTER_WORD = ${COUNTER_WORD};
  * and \`job.hit\`. Leaves the next value in \`job.counter\` and gives the
  * number tried.
  */
-export function searchAnnounceSlice(w, mid, first, top, job, count) {
+export function searchSlice(w, mid, first, top, job, count) {
 ${before.join('\n')}
   let counter = job.counter;
   for (let tries = 1; ; tries++) {

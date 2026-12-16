@@ -33,7 +33,9 @@ await link.close();
 - **One thing at a time, in order.** Every change of state runs in one queue
   per endpoint, in arrival order: packets received, calls from the
   application, and timers. So packets reach the
-  interface in the order the application sent them. Methods that change
+  interface in the order the application sent them, except that a path
+  request, or a link request whose key is searched for, joins the queue once
+  its search ends (below, Stamps). Methods that change
   state return promises that settle when their step has run.
 - **Nothing waits on the application.** Events are delivered to listeners,
   which are never awaited. Request handlers and Resource judges run outside
@@ -77,13 +79,15 @@ await link.close();
 | `remember({ publicKey, name \| nameHash, destinationHash?, appData?, hops?, ratchet?, ratchetReceivedAt?, linkCost? })` | `Promise<KnownDestination>` | Restores a contact the application keeps (§11). Checks the hash; refuses a different key for a known address. |
 | `forget(hash)` | | |
 | `send(destinationHash, plaintext)` | `Promise<SentPacket>` | A packet to someone else's single destination, encrypted to its newest ratchet younger than 30 days, or its identity (§7.1). At most 399 bytes, which the MTU allows with one address (§5.3). |
-| `requestPath(destinationHash)` | `Promise` | A path request (§6.4). |
+| `requestPath(destinationHash)` | `Promise` | A path request (§6.4), sent once its stamp is found (below, Stamps). Gives the bytes sent. |
+| `stop()` | | Ends its path requests for good: one still waiting for its stamp, or asked for later, is not sent and fails with `cancelled`. Links, packets and announces are not touched. |
 | `openLink(destinationHash, options)` | `Link` | Opens a link (§8.1); throws `unknown-destination` when no key is known. `options`: `resources`, `maxRequestSize`, `proveLinkPackets`, as for own destinations, for this end. To a destination with a link cost above 0, the request's key is searched for first (below, Stamps). |
 | `link(id)` | `Link \| null` | |
 | `links()` | `Link[]` | Every link held now, opened here or accepted. |
-| `idle()` | `Promise` | Settles once nothing is queued (tests). |
+| `idle()` | `Promise` | Settles once nothing is queued and no path request waits for its stamp (tests). |
 | `setConnectionRoundTrip(seconds)` | | §2.7: the round trip of the link to the RFed node, each time it comes up; `fastConnection` is then true for 1 s or less. |
 | `fastConnection`, `connectionRoundTrip` | | |
+| `transportId` | `Uint8Array` | 16 random bytes, the same in all its path requests (§6.4). |
 
 Event `announce`, for each accepted announce (§6.3): `{ destinationHash,
 identity, publicKey, nameHash, appData, linkCost, hops, ratchet, emittedAt,
@@ -140,7 +144,7 @@ Options of `addDestination`:
 
 | Member | What it does |
 |---|---|
-| `announce(appData = null)` | Rotates ratchets when due, signs and sends the announce (§6.2), with the stamp extension after the app data once the destination has a stamp (§13.2). Gives the bytes sent. |
+| `announce(appData = null, { onLost })` | Rotates ratchets when due, signs and sends the announce (§6.2), with the stamp extension after the app data once the destination has a stamp (§13.2). Gives the bytes sent. `onLost({ hash, abandoned, unsent })` is called if the interface reports later that the announce will never leave (§5.7): `unsent` when it never left the device, `abandoned` when the node may have taken it. |
 | `useStamp(stamp)` | Gives it the stamp kept for it (below, Stamps). Throws `invalid` for a stamp that is not 14 bytes worth 25 over its material. |
 | `makeStamp({ signal, onProgress })` | Searches for its stamp, uses it, and gives it back to keep (below, Stamps). |
 | `stamp`, `stampMaterial` | Its stamp (14 bytes) or null; the 90 bytes its stamp is made over. |
@@ -163,9 +167,10 @@ stamp was worth 23.5, or null; §13.2), `lastAnnounceAt`,
 
 ## Stamps
 
-Nodes of Reticulum 1.6.2 drop announces that carry no stamp, and their
-destinations drop link requests whose key is worth less than the link cost
-they name (§13). The browser checks no stamp of what it receives (§13.5).
+Nodes of Reticulum 1.6.2 drop announces and path requests that carry no
+stamp, and their destinations drop link requests whose key is worth less than
+the link cost they name (§13). The browser checks no stamp of what it
+receives (§13.5).
 
 **A destination's own stamp** is made once and kept with the identity
 (§11). Until it has one, a destination announces as before; once it has one,
@@ -204,6 +209,18 @@ worker, a 10 ms timer that ticked on time when idle ticked 99 times in the 6
 seconds of a search, about every 60 ms; its longest gap was 84 ms in that
 run and 282 ms in an earlier one.
 
+**Path requests.** `requestPath()` searches for each request's stamp, worth
+15.8 (§13.4), before it sends the request: about 57,000 tries on average.
+The search runs on the calling thread outside the endpoint's queue, in slices
+as `makeStamp` does, so packets handed over after it can leave before it.
+Requests are stamped and sent one at a time, in the order asked.
+
+Measured on the same M1 under Node 26: 6,000 searches tried about 5.7 million
+candidates a second and took 10 ms each on average, 99 in 100 of them under
+50 ms. The first search of a process is slower, until the engine has compiled
+the loop: 55 ms on average in 40 fresh processes, 110 ms at most. Not
+measured: phones.
+
 **Received announces.** An extension whose stamp is worth 23.5 comes off the
 app data, after the signature is checked over the app data as received, and
 the link cost it names is remembered as the destination's `linkCost`
@@ -226,17 +243,19 @@ needs.
 | Member | What it is |
 |---|---|
 | `searchAnnounceStamp(material, { cost = 25, signal, onProgress, sliceSeconds, random })` | The search `makeStamp` runs; gives `{ stamp, tries }`. `material` is the 90 bytes of `announceStampMaterial(destinationHash, publicKey, nameHash)`. |
+| `searchPathRequestStamp(destinationHash, tag, { cost = 15.8, ... })` | The search `requestPath` runs, with the options of `searchAnnounceStamp`; gives `{ stamp, tries }`. |
 | `groundLinkKeys({ destinationHash, cost, random, clock, signal, limitSeconds = 15 })` | The search `openLink` runs; gives `{ ed25519, x25519, tries }`, or rejects with `timeout` or `cancelled`. |
 | `isWorth(material, stamp, cost)`, `productOf(material, stamp)`, `targetOf(p)`, `fixedPointOf(cost)` | §13.1: whether a stamp is worth a cost (in bits), its product, the target of a fixed-point cost, and a cost's fixed point. |
 | `stampExtension(stamp, linkCost)`, `readStampExtension(appData)`, `takeStampOff(appData, material)` | §13.2: the 18 bytes of an extension, what may be one at the end of app data, and app data with a good one taken off (`{ appData, linkCost }`). |
-| `ANNOUNCE_STAMP_COST` (25), `ANNOUNCE_STAMP_REQUIRED` (23.5), `ANNOUNCE_STAMP_LENGTH` (14), `STAMP_EXTENSION_LENGTH` (18), `LINK_KEY_SEARCH_SECONDS` (15) | |
+| `ANNOUNCE_STAMP_COST` (25), `ANNOUNCE_STAMP_REQUIRED` (23.5), `PATH_REQUEST_STAMP_COST` (15.8), `ANNOUNCE_STAMP_LENGTH` (14, a path request's stamp too), `STAMP_EXTENSION_LENGTH` (18), `LINK_KEY_SEARCH_SECONDS` (15) | |
 
-The search for an announce stamp keeps the SHA-256 state after the
-material's first 64 bytes and the rounds that come before the counter in the
-last block, so a candidate costs part of one compression. Its inner loop is
-written out by `tools/make_stamp_search.mjs` into
-`reticulum/stamp_search.js`; run `node tools/make_stamp_search.mjs` after
-changing the generator, and `--check` to compare.
+The searches for announces and path requests share one loop. It keeps the
+SHA-256 state after the first 64 bytes of an announce's material, and the
+rounds that come before the counter in the last block, so a candidate costs
+part of one compression. Its inner loop is written out by
+`tools/make_stamp_search.mjs` into `reticulum/stamp_search.js`; run
+`node tools/make_stamp_search.mjs` after changing the generator, and
+`--check` to compare.
 
 ## SentPacket
 

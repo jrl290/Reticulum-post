@@ -17,9 +17,10 @@ import { concat, readUintBE } from '../reticulum/bytes.js';
 import { Ed25519Pair, X25519Pair, systemRandom } from '../reticulum/crypto.js';
 import { decodePacket } from '../reticulum/packet.js';
 import { IV, compress, padded, readBlock, rounds, sha256Sync } from '../reticulum/sha256.js';
-import { COUNTER_WORD, searchAnnounceSlice } from '../reticulum/stamp_search.js';
+import { COUNTER_WORD, searchSlice } from '../reticulum/stamp_search.js';
 import {
   ANNOUNCE_STAMP_COST,
+  PATH_REQUEST_STAMP_COST,
   announceStampMaterial,
   fixedPointOf,
   groundLinkKeys,
@@ -27,6 +28,7 @@ import {
   productOf,
   readStampExtension,
   searchAnnounceStamp,
+  searchPathRequestStamp,
   stampExtension,
   stampTableEntry,
   takeStampOff,
@@ -39,6 +41,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const SV = JSON.parse(readFileSync(join(here, '..', 'vectors', 'stamp_vectors.json'), 'utf8'));
 const A = SV.announce_stamp;
 const L = SV.link_request_stamp;
+const P = SV.path_request_stamp;
 const T0 = 1790000000;
 
 const material = () => unhex(A.material);
@@ -265,14 +268,16 @@ test('small real searches find stamps worth their cost; a cost of 0 takes one tr
   await assert.rejects(searchAnnounceStamp(material().subarray(1), { cost: 8 }), TypeError);
 });
 
-test('the written-out search hits exactly the counters whose product has a first word at most the top', () => {
-  const m = material();
+/** Checks searchSlice against productOf over 3,000 counters, kept at byte `counterAt` of the stamps tried after `m`. */
+function checkWrittenOutSearch(m, counterAt) {
   const start = IV.slice();
   const w = new Int32Array(64);
-  readBlock(m, 0, w);
-  compress(start, w);
+  if (m.length > 64) {
+    readBlock(m, 0, w);
+    compress(start, w);
+  }
   const drawn = systemRandom(14);
-  readBlock(padded(concat(m.subarray(64), drawn), 104), 0, w);
+  readBlock(padded(concat(m.subarray(m.length - (m.length % 64)), drawn), m.length + 14), 0, w);
   const mid = start.slice();
   rounds(mid, w, 0, COUNTER_WORD);
   const top = 2 ** 28;
@@ -281,19 +286,24 @@ test('the written-out search hits exactly the counters whose product has a first
   const hits = new Set();
   for (let tried = 0; tried < 3000; ) {
     job.found = false;
-    tried += searchAnnounceSlice(w, mid, start[0], top, job, 3000 - tried);
+    tried += searchSlice(w, mid, start[0], top, job, 3000 - tried);
     if (job.found) hits.add(job.hit);
   }
   const expected = new Set();
   for (let i = 0; i < 3000; i++) {
     const counter = (first + i) | 0;
     const candidate = drawn.slice();
-    new DataView(candidate.buffer).setInt32(10, counter);
+    new DataView(candidate.buffer).setInt32(counterAt, counter);
     const product = productOf(m, candidate);
     if (new DataView(product.buffer).getUint32(0) <= top) expected.add(counter);
   }
   assert.ok(expected.size > 100, `${expected.size} hits`);
   assert.deepEqual([...hits].sort(), [...expected].sort());
+}
+
+test('the written-out search hits exactly the counters whose product has a first word at most the top', () => {
+  checkWrittenOutSearch(material(), 10); // an announce's
+  checkWrittenOutSearch(unhex(P.material), 4); // a path request's
 });
 
 test('the synchronous SHA-256 gives WebCrypto\'s digests', async () => {
@@ -409,4 +419,78 @@ test('a contact\'s link cost is kept by export() and taken back by remember() (�
   const known = await later.endpoint.remember(kept);
   assert.equal(known.linkCost, 12.5);
   await assert.rejects(later.endpoint.remember({ ...kept, linkCost: -1 }), RangeError);
+});
+
+// ---- §13.4 -----------------------------------------------------------------
+
+test('path_request_stamp: the stamp is worth 15.8 over the destination wanted, then the tag (§13.4)', () => {
+  assert.equal(P.material, P.destination_hash + P.tag);
+  assert.equal(hex(productOf(unhex(P.material), unhex(P.stamp))), P.product);
+  assert.equal(P.cost, PATH_REQUEST_STAMP_COST);
+  assert.equal(isWorth(unhex(P.material), unhex(P.stamp), P.cost), true);
+});
+
+test('path_request_stamp: an endpoint that draws what the vector drew sends its packet, byte for byte (§6.4, §13.4)', async () => {
+  // The vector's stamp is these 14 bytes with c3680000 in bytes 4 to 7, where
+  // the search keeps its counter: starting 9 below it, the search hits it on its 10th try.
+  const side = makeEndpoint({ random: new ScriptedRandom().push(P.tag, '01ed7a1ac367fff7000000000e39'), transportId: unhex(P.transport_id) });
+  assert.equal(hex(await side.endpoint.requestPath(unhex(P.destination_hash))), P.raw);
+  assert.deepEqual(side.iface.take(), [P.raw]);
+  assert.equal(hex(dataOf(P.raw)), P.data);
+});
+
+test('each path request has its own tag and stamp, and the endpoint\'s one transport id (§6.4, §13.4)', async () => {
+  const transportId = systemRandom(16);
+  const side = makeEndpoint({ random: new ScriptedRandom({ fallback: true }), transportId });
+  const wanted = unhex(P.destination_hash);
+  const tags = new Set();
+  for (let i = 0; i < 3; i++) {
+    await side.endpoint.requestPath(wanted);
+    const data = dataOf(side.iface.take()[0]);
+    assert.equal(data.length, 64);
+    assert.equal(hex(data.subarray(0, 16)), P.destination_hash);
+    assert.equal(hex(data.subarray(16, 32)), hex(transportId));
+    assert.equal(hex(data.subarray(48, 50)), 'c100');
+    assert.equal(isWorth(concat(wanted, data.subarray(32, 48)), data.subarray(50), 15.8), true);
+    tags.add(hex(data.subarray(32, 48)));
+  }
+  assert.equal(tags.size, 3);
+});
+
+test('other packets go out while path requests wait for their stamps, and the requests leave in the order asked (§13.4)', async () => {
+  const side = await bobSide(new ScriptedRandom({ fallback: true }));
+  for (const n of [1, 2, 3]) side.endpoint.requestPath(new Uint8Array(16).fill(n));
+  const announce = hex(await side.dest.announce()); // asked for last
+  assert.deepEqual(side.iface.take(), [announce]);
+  await side.endpoint.idle();
+  assert.deepEqual(side.iface.take().map((raw) => dataOf(raw)[0]), [1, 2, 3]);
+});
+
+test('a path request whose endpoint stops while its stamp is searched for is not sent, nor are those waiting or asked for later (§13.4)', async () => {
+  const random = new ScriptedRandom({ fallback: true });
+  const side = makeEndpoint({ random });
+  side.endpoint.random = (n) => {
+    if (n === 14) side.endpoint.stop(); // the search has begun: it draws its stamp's bytes
+    return random.draw(n);
+  };
+  const wanted = unhex(P.destination_hash);
+  const asked = [side.endpoint.requestPath(wanted), side.endpoint.requestPath(wanted)];
+  for (const request of asked) await assert.rejects(request, { code: 'cancelled' });
+  await assert.rejects(side.endpoint.requestPath(wanted), { code: 'cancelled' });
+  assert.deepEqual(side.iface.take(), []);
+});
+
+test('path request searches made one after another let the event loop run between them (§13.4)', async () => {
+  let turns = 0;
+  let turn = setImmediate(function again() {
+    turns++;
+    turn = setImmediate(again);
+  });
+  for (let i = 0; i < 20; i++) {
+    const { tries } = await searchPathRequestStamp(unhex(P.destination_hash), unhex(P.tag), { cost: 0 });
+    assert.equal(tries, 1); // found at once, so no slice of its own yields
+  }
+  clearImmediate(turn);
+  assert.ok(turns > 0);
+  await assert.rejects(searchPathRequestStamp(unhex(P.destination_hash).subarray(1), unhex(P.tag)), TypeError);
 });

@@ -269,12 +269,18 @@ test('announces_with_ratchets (§4.3, §6.1)', async () => {
   assert.deepEqual(bob.dest.ratchetKeys.map((k) => hex(k.publicKey)), ratchetPublics);
 });
 
-test('path_request (§6.4)', async () => {
-  const v = V.path_request;
-  const { endpoint, iface, random } = makeEndpoint();
-  random.push(v.tag);
+test('path_request: the control destination and the header, which the browser\'s stamped request shares (§6.4)', async () => {
+  const v = V.path_request; // the 32-byte form, which only older nodes send
+  const packet = decodePacket(unhex(v.packet));
+  assert.equal(packet.flags, 0x08, 'header type 0, broadcast, plain, data');
+  assert.equal(packet.hops, 0);
+  assert.equal(packet.context, Context.NONE);
+  assert.equal(hex(packet.data), v.requested + v.tag);
+  const { endpoint, iface } = makeEndpoint({ random: new ScriptedRandom({ fallback: true }) });
+  assert.equal(hex(packet.destination), hex(await endpoint.pathRequestHash()));
   await endpoint.requestPath(unhex(v.requested));
-  assert.deepEqual(iface.take(), [v.packet]);
+  const [sent] = iface.take();
+  assert.equal(hex(unhex(sent).subarray(0, 19)), hex(unhex(v.packet).subarray(0, 19)));
 });
 
 test('path_response_relayed (§5.1, §5.5, §6.4)', async () => {

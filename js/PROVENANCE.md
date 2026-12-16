@@ -121,6 +121,25 @@ Content-Security-Policy), and the lines of `app.js` that name that policy,
 found with grep. SHA-256 in `reticulum/sha256.js` is written from FIPS 180-4,
 from memory, and the tests check it against WebCrypto's digests.
 
+For path requests with a stamp, and for telling the application that an
+announce was lost (branch `rns-1.6-complete`, 2026-12-16), from the same
+branch at `58f7991c9434cf5cbf4801b1ce59b089435f5400`:
+
+- `js/RETICULUM_BEHAVIOUR.md`: that commit's change, read as a diff, then §1,
+  §2, §4 to §6 and §11 to §13 in full;
+- `js/vectors/stamp_vectors.json`, in full, and `path_request` in
+  `reticulum_vectors.json`;
+- `js/vectors/make_stamp_vectors.py`: run with `--check` (it printed that
+  every rule holds); its code was not read;
+- this library, its tests and its notes, as far as the change touches them.
+
+From Retichat-js `rns-1.6-complete` at
+`8f62070e53078c212d37d3300fa314e76430686e`, for what the web client needs of
+a lost announce: the same commit's change to `LXMF_BEHAVIOUR.md`, its §1, §3,
+§4 and §10 to §12, the announcing part of `lib/lxmf/client.js`, and the lines
+of its scripts that make an `Endpoint`, ask for a path or name the stamp
+search, found with grep (two of them in `app.js`).
+
 From the workspace:
 
 - `DESIGN_PRINCIPLES.md` (modified 2026-11-23 17:26; SHA-256 begins
