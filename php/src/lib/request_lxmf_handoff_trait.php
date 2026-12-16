@@ -162,27 +162,17 @@ trait RequestLxmfHandoffTrait
 
     private function queuePathRequestForDestination(string $destinationHashHex): array
     {
-        $destinationHash = hex2bin($destinationHashHex);
-        if (!is_string($destinationHash) || strlen($destinationHash) !== 16) {
-            throw new \RuntimeException('destination hash must be 16 bytes');
+        $interfaceIds = $this->allOtherInterfaceIds('');
+        if ($interfaceIds === []) {
+            return [];
         }
 
-        $controlHash = hex2bin($this->pathRequestControlHashHex());
-        if (!is_string($controlHash) || strlen($controlHash) !== 16) {
-            throw new \RuntimeException('path request control hash must be 16 bytes');
-        }
-
-        $payload = $destinationHash . random_bytes(8);
-        $raw = chr(0x08) . chr(0x00) . $controlHash . chr(0x00) . $payload;
-        $packetBase64 = base64_encode($raw);
-        $interfaceIds = [];
-
-        foreach ($this->allOtherInterfaceIds('') as $interfaceId) {
+        $packetBase64 = base64_encode($this->buildPathRequestPacket($destinationHashHex));
+        foreach ($interfaceIds as $interfaceId) {
             $this->queueOutboundPacket($interfaceId, $packetBase64, 'lxmf_path_request');
-            $interfaceIds[] = $interfaceId;
         }
 
-        return array_values(array_unique($interfaceIds));
+        return $interfaceIds;
     }
 
     private function buildOutboundSinglePacket(

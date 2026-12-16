@@ -597,31 +597,12 @@ trait RequestRelayRoutingTrait
             return;
         }
 
-        $destinationHash = hex2bin($destinationHashHex);
-        $controlHash = hex2bin($this->pathRequestControlHashHex());
-        if (!is_string($destinationHash) || strlen($destinationHash) !== 16) {
-            throw new RuntimeException('relay path request destination hash must be 16 bytes');
-        }
-
-        if (!is_string($controlHash) || strlen($controlHash) !== 16) {
-            throw new RuntimeException('relay path request control hash must be 16 bytes');
-        }
-
         $targets = $this->allOtherInterfaceIds($sourceInterfaceId);
         if ($targets === []) {
             return;
         }
 
-        $transportIdentity = hex2bin($this->transportIdentityHashHex());
-        if (!is_string($transportIdentity) || strlen($transportIdentity) !== 16) {
-            throw new RuntimeException('Transport identity hash must be 16 bytes');
-        }
-        // Match Python's get_random_hash(): 5 random bytes + 5-byte big-endian Unix timestamp.
-        $tag = random_bytes(5) . substr(pack('J', time()), 3, 5);
-        $payload = $destinationHash . $transportIdentity . $tag;
-        $raw = chr(0x08) . chr(0x00) . $controlHash . chr(0x00) . $payload;
-        $packetBase64 = base64_encode($raw);
-
+        $packetBase64 = base64_encode($this->buildPathRequestPacket($destinationHashHex));
         foreach ($targets as $targetInterfaceId) {
             $this->queueOutboundPacket($targetInterfaceId, $packetBase64, 'relay_path_request', $sourceInterfaceId);
         }

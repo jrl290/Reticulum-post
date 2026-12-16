@@ -10,10 +10,47 @@ use PDO;
 // persist routing knowledge for later authenticated exchanges; they do not
 // create a second background transport channel.
 
+/**
+ * The stamp of a path request (js/RETICULUM_BEHAVIOUR.md §13.4): 14 bytes
+ * worth 15.8, which is what a node of RNS 1.6.2 requires. That means SHA-256
+ * of the material followed by the stamp is at most TARGET (§13.1).
+ */
+final class PathRequestStamp
+{
+    /** The target of 15.8, as js/vectors/stamp_vectors.json has it. */
+    public const TARGET = "\x00\x01\x25\xe8\x57\x11\x80\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+        . "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00";
+
+    /** The 0.3 s one HTTP request gets for all its searches together. */
+    public const SEARCH_NANOSECONDS = 300_000_000;
+
+    /**
+     * A stamp over $material, or null when hrtime(true) reaches $deadline
+     * first. The clock is read once every 2048 tries.
+     */
+    public static function find(string $material, int $deadline): ?string
+    {
+        $random = random_bytes(6);
+        for ($n = 0; $n % 2048 !== 0 || hrtime(true) < $deadline; $n++) {
+            $stamp = $random . pack('J', $n);
+            if (strcmp(hash('sha256', $material . $stamp, true), self::TARGET) <= 0) {
+                return $stamp;
+            }
+        }
+
+        return null;
+    }
+}
+
 trait RequestPathStateTrait
 {
     /** @var array<string,?string> per-request memo, cleared for a destination when its key is written */
     private array $knownDestinationKeyCache = [];
+    /**
+     * What this HTTP request has left of PathRequestStamp::SEARCH_NANOSECONDS.
+     * A Storage lives for one request, so each starts with all of it.
+     */
+    private int $stampNanosecondsLeft = PathRequestStamp::SEARCH_NANOSECONDS;
 
     private function knownDestinationPublicKey(string $destinationHashHex): ?string
     {
@@ -184,6 +221,36 @@ trait RequestPathStateTrait
         $nameHash = substr(hash('sha256', $expanded, true), 0, 10);
 
         return bin2hex(substr(hash('sha256', $nameHash, true), 0, 16));
+    }
+
+    /**
+     * A path request the node makes itself (js/RETICULUM_BEHAVIOUR.md §6.4).
+     * Its data is the hash of the destination wanted, the node's transport
+     * id, a random tag, c1 00 and a stamp. When this HTTP request's time for
+     * stamps runs out first, the packet ends after the tag: nodes of RNS 1.5
+     * and older take that, nodes of 1.6.2 drop it, and a later packet for the
+     * same destination asks again.
+     */
+    private function buildPathRequestPacket(string $destinationHashHex): string
+    {
+        $destinationHash = hex2bin($destinationHashHex);
+        if (!is_string($destinationHash) || strlen($destinationHash) !== 16) {
+            throw new \RuntimeException('path request destination hash must be 16 bytes');
+        }
+
+        $transportIdentity = hex2bin($this->transportIdentityHashHex());
+        if (!is_string($transportIdentity) || strlen($transportIdentity) !== 16) {
+            throw new \RuntimeException('Transport identity hash must be 16 bytes');
+        }
+
+        $tag = random_bytes(16);
+        $startedAt = hrtime(true);
+        $stamp = PathRequestStamp::find($destinationHash . $tag, $startedAt + $this->stampNanosecondsLeft);
+        $this->stampNanosecondsLeft -= hrtime(true) - $startedAt;
+
+        return chr(0x08) . chr(0x00) . hex2bin($this->pathRequestControlHashHex()) . chr(0x00)
+            . $destinationHash . $transportIdentity . $tag
+            . ($stamp === null ? '' : "\xc1\x00" . $stamp);
     }
 
     private function announceRawByPacketHash(string $packetHashHex): ?string
