@@ -25,7 +25,7 @@ transport node.
 (sent and received), path requests, packets to a single destination and their
 proofs, ratchets, links in both directions (identify, keepalive, close),
 requests and responses in both directions, Resources, and stamps on its
-announces and link requests (§13).
+announces, link requests and path requests (§13).
 
 **What it leaves out:** every other interface (WebSocket, TCP, Direct
 Sockets) and their framing (HDLC, KISS); interface access codes; group
@@ -147,7 +147,8 @@ Every random value comes from the browser's cryptographic generator
 - each new ratchet (§4.3);
 - each token's IV (§2.4);
 - the 5 random bytes of an announce (§6.1);
-- each path request's tag (§6.4);
+- each path request's tag, and the transport id the endpoint puts in all its
+  path requests (§6.4);
 - a Resource's 4-byte random prefix and 4-byte random hash (§10.2).
 
 (Stock RNS makes some of these by hashing random bytes and cutting the hash
@@ -499,6 +500,10 @@ link does (§8.4). It can also report later that packets it had accepted will
 never leave, because the exchange that was to carry them failed. It names each such packet
 by its full hash (`spec/` calls this "lost"). What the stack does with the
 report is in §8.9 (link requests) and §9.3 (requests).
+
+It reports, too, the packets its node has taken, also by their full hashes:
+the node's answer to the exchange that carried them is in. An application can
+ask to hear either about an announce it sends.
 
 ## 6. Announces
 
