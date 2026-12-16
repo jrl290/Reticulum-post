@@ -195,17 +195,37 @@ test('a destination given the vector stamp carries it on every announce; without
   const { random5, emittedAt } = randomHashOf(c.raw);
   assert.equal(emittedAt, T0);
 
+  side.endpoint.clock.set(T0 - 1);
   side.random.push(random5);
   const before = await side.dest.announce(unhex(c.app_data_given));
   assert.equal(hex(before).endsWith(c.app_data_given), true, 'no extension yet');
   assert.equal(before.length, unhex(c.raw).length - 18);
 
   side.dest.useStamp(stamp());
+  side.endpoint.clock.set(T0);
   side.random.push(random5);
   assert.equal(hex(await side.dest.announce(unhex(c.app_data_given))), c.raw);
   side.random.push(randomHashOf(caseNamed('announce-stamped-no-app-data').raw).random5);
   side.endpoint.clock.set(T0 + 1);
   assert.equal(hex(await side.dest.announce()), caseNamed('announce-stamped-no-app-data').raw);
+});
+
+test('each announce of a destination carries a later second than the one before, also when its stamp is made within the same second (§6.2)', async () => {
+  const side = await bobSide(new ScriptedRandom({ fallback: true }));
+  const other = await side.endpoint.addDestination(await identity('bob'), 'lxmf.propagation');
+  const second = async (dest = side.dest) => randomHashOf(hex(await dest.announce())).emittedAt;
+
+  side.endpoint.clock.set(T0 + 0.2);
+  assert.equal(await second(), T0, 'the real time');
+  side.endpoint.clock.set(T0 + 0.6);
+  side.dest.useStamp(stamp());
+  assert.equal(await second(), T0 + 1);
+  assert.equal(await second(), T0 + 2);
+  assert.equal(await second(other), T0, 'each destination for itself');
+  side.endpoint.clock.set(T0 + 9.9);
+  assert.equal(await second(), T0 + 9, 'the real time again');
+  side.endpoint.clock.set(T0 - 3600);
+  assert.equal(await second(), T0 + 10, 'the clock was set back');
 });
 
 test('a stamp not worth 25 over the destination is refused, and the one in use stays (§13.2)', async () => {

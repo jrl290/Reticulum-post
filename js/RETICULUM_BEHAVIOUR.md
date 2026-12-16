@@ -525,9 +525,9 @@ The signature covers the destination hash, then the public key, the name
 hash, the random hash, the ratchet (when present) and the app data.
 
 The emission time is how transport nodes tell a newer announce of a
-destination from an older one. So it must be the real time of each announce,
-and the 5 random bytes must differ between announces. (Pinned by Retichat-js
-`announce_emission_time.test.mjs`.)
+destination from an older one: a later second is newer, the same second is
+not. So it must be the real time of each announce, but for the rule of §6.2,
+and the 5 random bytes must differ between announces.
 
 Without a ratchet or app data an announce's data is 148 bytes; with a ratchet,
 180. A transport node relays an announce with a 35-byte header, so for the
@@ -541,7 +541,13 @@ ratchet (317 without). A stamp extension (§13.2) takes 18 of those bytes.
 Only the browser's own single destinations announce. To make one:
 
 1. if the destination has ratchets, rotate them when due (§4.3);
-2. make the random hash: 5 random bytes, then the time now in whole seconds;
+2. make the random hash: 5 random bytes, then the time now in whole seconds.
+   **Our rule:** an announce always carries a later second than the
+   destination's last one, so a second announce within one second carries the
+   next. An application may announce at once, and again when the stamp is made
+   (§13.2), which can be within the same second. The gateway would then pass
+   on only the first, and the nodes of RNS 1.6.2 behind it, which drop an
+   announce without a stamp, would hear neither;
 3. once the destination's stamp is made, append its stamp extension to the
    app data (§13.2);
 4. sign, and lay out the data as in §6.1; set the context flag if a ratchet
