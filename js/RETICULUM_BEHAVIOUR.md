@@ -594,10 +594,27 @@ the nodes on the way learn a fresh path), the browser sends a path request:
 - a data packet, header type 0, to the plain destination
   `rnstransport.path.request` (hash `6b9f66014d9853faab220fba47d02761`),
   context `00`;
-- its data: the hash of the destination wanted (16 bytes), then a random tag
-  (16 bytes), new for each request.
+- its data, 64 bytes:
 
-Nodes use the tag to recognise copies of one request.
+| Bytes | Content |
+|---|---|
+| 0–15 | the hash of the destination wanted |
+| 16–31 | the sender's transport id |
+| 32–47 | a random tag, new for each request |
+| 48–49 | `c1 00` |
+| 50–63 | a stamp over the destination wanted and the tag (§13.4) |
+
+Nodes use the tag to recognise copies of one request. They use the transport
+id to see that the asker is itself the next hop of the path they know, and
+then give no answer. An endpoint is nobody's next hop, so the browser's
+transport id stands for nothing: 16 random bytes, drawn once when the
+endpoint is made and the same in all its path requests.
+
+Two shorter forms came before: the 64 bytes without the last 16, and 32
+bytes, the destination hash then the tag. Nodes of 1.5 and older take all
+three. A node of 1.6.2 drops both short forms, which carry no stamp, and
+counts data of any other length as a fault of the neighbour that sent it. The
+browser sends only the 64-byte form.
 
 A node that knows the destination answers with its announce, context `0b`. It
 arrives as any announce does, usually relayed by a transport node with header
@@ -608,14 +625,8 @@ destination.
 The browser keeps no path table: an announce is all it knows about a path.
 When the web client asks for a path is the application's choice (LXMF, RFed).
 
-(Transport nodes put their own identity hash between the destination hash and
-the tag, making 48 bytes. Nodes accept both forms; an endpoint sends the
-32-byte one. The code this replaces sends the 48-byte form with the hash of
-a throwaway identity, which no node can mistake for a path, so it changes
-nothing. Stock RNS 1.6 sends a longer, stamped form; the browser does not yet,
-§13.4.)
-
-*Vectors: `path_request`, `path_response_relayed`.*
+*Vectors: `path_request_stamp`; `path_request` (the packet in its 32-byte
+form, which only older nodes send); `path_response_relayed`.*
 
 ## 7. Packets to a single destination, and their proofs
 
@@ -1428,8 +1439,9 @@ and that the rules above still hold:
 
 The stamps of §13 have their own file, `vectors/stamp_vectors.json`, made by
 `vectors/make_stamp_vectors.py` with stock RNS 1.6.2: `stamp_targets` (§13.1),
-`announce_stamp` (§13.2, §6.1) and `link_request_stamp` (§13.3, §8.1). Bob is
-the same identity as in `reticulum_vectors.json`. Its `--check` uses no RNS,
+`announce_stamp` (§13.2, §6.1), `link_request_stamp` (§13.3, §8.1) and
+`path_request_stamp` (§13.4, §6.4). Bob is the same identity as in
+`reticulum_vectors.json`. Its `--check` uses no RNS,
 so the workspace venv runs it; making the file again needs a Python with
 `rns==1.6.2`:
 
@@ -1443,13 +1455,12 @@ so the workspace venv runs it; making the file again needs a Python with
 From version 1.6, stock RNS asks proof of work, a **stamp**, of announces,
 path requests and link requests. A node of 1.6.2 drops an announce or a path
 request without a good stamp, and a link request to one of its destinations
-whose key carries too little (§13.3). Nodes of 1.5 and older, among them the
-nodes the browser reaches the network through, take everything as before,
-and hand an announce's stamp on to the application as the end of its app
-data.
+whose key carries too little (§13.3). Nodes of 1.5 and older take everything
+as before, and hand an announce's stamp on to the application as the end of
+its app data.
 
-With what follows, the browser's announces are heard by nodes of 1.6.2, and
-it can open links to their destinations.
+With what follows, nodes of 1.6.2 take the browser's announces and its path
+requests, and it can open links to their destinations.
 
 ### 13.1 Costs, targets and worth
 
@@ -1577,25 +1588,40 @@ until its next announce reaches the browser.
 *Vector: `link_request_stamp`* (a key ground to 12.5, and an unground key
 that falls short).
 
-### 13.4 Path requests
+### 13.4 Path request stamps
 
-Stock RNS 1.6 sends 64-byte path requests: the destination hash, the sender's
-transport id (1.6 sends one from every instance, transport node or not), a
-16-byte tag, then `c1 00` and a 14-byte stamp worth 15.8 over the destination
-hash then the tag. A node of 1.6.2 drops a path request
-without such a stamp.
+**The material** is the hash of the destination wanted (16 bytes), then the
+request's tag (16): 32 bytes. The transport id is not in it, so a node that
+passes a request on puts its own transport id in and leaves the stamp as it
+is.
 
-**Our rule:** the browser's path requests stay as in §6.4, 32 bytes with no
-stamp. They reach the network only through its PHP node and the gateway
-behind it, and a gateway that does not know the destination sends a path
-request of its own, which carries only the browser's tag. While the gateway
-runs a Reticulum older than 1.6, a stamp from the browser goes no further.
-Once it runs 1.6.2, it checks the browser's path requests itself, and the
-browser must stamp them as above.
+**The stamp** is 14 bytes, found by search as an announce's is (§13.2), and
+worth 15.8, which is what a node of 1.6.2 requires. It goes at the end of the
+request, after `c1 00` (§6.4). The tag is new for each request, so each
+request needs a search of its own: 2^15.8, about 57,000, tries on average.
+
+A node of 1.6.2 that gets a path request without a good stamp does not answer
+it and does not pass it on. It tells the asker nothing.
+
+**Our rule:** every path request the browser sends carries its stamp. The
+search runs in slices that yield, as the announce stamp's does, and other
+packets go out meanwhile. A request whose endpoint stops during the search is
+not sent.
+
+**Our rule, for the PHP node:** it sends path requests of its own too, for a
+packet it has to relay and knows no path for. They have the same 64 bytes,
+with the hash of its transport identity as the transport id. A PHP worker must
+not be held up, so all the searches of one HTTP request together get 0.3 s.
+When that has run out, the request goes out without its last 16 bytes: older
+nodes take it, nodes of 1.6.2 drop it, and a later packet for the same
+destination asks again.
+
+*Vector: `path_request_stamp`* (the whole packet; stock RNS 1.6.2 takes its
+stamp).
 
 ### 13.5 What the browser checks
 
-**Our rule:** no stamp yet. The browser takes announces without a stamp or
-with one worth too little, and link requests whatever their key. Its own apps
-and nodes do not make stamps yet, and what they send would be lost. Every
-other check of §6.3 and §8.1 stays.
+**Our rule:** no stamp. The browser takes announces without a stamp or with
+one worth too little, and link requests whatever their key. Older versions of
+its own apps and nodes make no stamps, and what they send would be lost.
+Every other check of §6.3 and §8.1 stays.

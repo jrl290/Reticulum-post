@@ -7,7 +7,7 @@ temporary folder). The announce's stamp and the link request's key are found
 by searching a fixed sequence of candidates, so the file comes out the same
 every time; stock RNS then builds the announce with that stamp and accepts
 it with stamps enforced, and its own functions confirm the costs, the
-targets and the stamped key.
+targets, the stamped key and the stamped path request.
 
 --check checks the file against the rules of §13 using hashlib and the
 cryptography package only, never RNS, so any Python with cryptography runs
@@ -44,6 +44,7 @@ APP_DATA = bytes.fromhex("93c0c090")  # msgpack [nil, nil, []]: the web client's
 ANNOUNCE_VALUE = 25.0   # what the browser makes its announce stamp worth (§13.2)
 ANNOUNCE_REQUIRED = 23.5  # what stock RNS 1.6.2 requires of a received announce by default
 LINK_COST = 12.5        # the link request cost the vector grinds a key for (§13.3)
+PATH_REQUEST_COST = 15.8  # what stock RNS 1.6.2 requires of a path request (§13.4)
 COSTS = [25.0, 23.5, 15.8, 12.5, 0.0, 100.0]
 
 
@@ -124,9 +125,9 @@ def worth(product, cost):
 # Making the vectors with stock RNS 1.6.2
 # --------------------------------------------------------------------------
 
-def search_stamp(material, cost):
+def search_stamp(material, cost, label="announce-stamp"):
     """The first stamp of a fixed sequence worth `cost` over `material`."""
-    prefix = fixed("announce-stamp/prefix", 6)
+    prefix = fixed(f"{label}/prefix", 6)
     base = hashlib.sha256(material + prefix)
     limit = target(cost)
     i = 0
@@ -292,6 +293,33 @@ def build():
         "unground_x25519_public": unground.hex(),
         "unground_product": sha256(lr_material + unground).hex(),
     }
+
+    # §13.4 a path request with a stamp, as stock RNS reads it and checks it
+    tag = fixed("path-stamp/tag", 16)
+    transport_id = fixed("path-stamp/transport-id", 16)
+    pr_material = bob_in.hash + tag
+    assert pr_material == RNS.Transport.pr_stamp_material(bob_in.hash, tag)
+    assert RNS.Transport.PR_COST == PATH_REQUEST_COST
+    stamp = search_stamp(pr_material, PATH_REQUEST_COST, "path-stamp")
+    assert RNS.Transport.validate_pr_stamp(stamp, bob_in.hash, tag), "stock RNS 1.6.2 refused the path request"
+    data = bob_in.hash + transport_id + tag + bytes([0xC1, 0x00]) + stamp
+    assert RNS.Transport.parse_path_request(data) == (bob_in.hash, transport_id, tag, data[48:])
+    control = RNS.Destination(None, RNS.Destination.OUT, RNS.Destination.PLAIN, "rnstransport", "path", "request")
+    packet = RNS.Packet(control, data, packet_type=RNS.Packet.DATA, transport_type=RNS.Transport.BROADCAST,
+                        header_type=RNS.Packet.HEADER_1, create_receipt=False)
+    packet.pack()
+    v["path_request_stamp"] = {
+        "pins": "13.4 path request stamps; 6.4 the path request",
+        "destination_hash": bob_in.hash.hex(),
+        "tag": tag.hex(),
+        "transport_id": transport_id.hex(),
+        "cost": PATH_REQUEST_COST,
+        "material": pr_material.hex(),
+        "stamp": stamp.hex(),
+        "product": sha256(pr_material + stamp).hex(),
+        "data": data.hex(),
+        "raw": packet.raw.hex(),
+    }
     return v
 
 
@@ -350,6 +378,20 @@ def check(v):
     ug = bytes.fromhex(lr["unground_x25519_public"])
     assert sha256(lr_material + ug).hex() == lr["unground_product"]
     assert not worth(sha256(lr_material + ug), lr["cost"]), "an unground key is not"
+
+    pr = v["path_request_stamp"]
+    wanted, tag, transport_id, stamp = (bytes.fromhex(pr[k]) for k in ("destination_hash", "tag", "transport_id", "stamp"))
+    assert (len(wanted), len(tag), len(transport_id), len(stamp)) == (16, 16, 16, 14)
+    assert (wanted + tag).hex() == pr["material"], "material is destination hash, tag"
+    assert sha256(wanted + tag + stamp).hex() == pr["product"]
+    assert worth(sha256(wanted + tag + stamp), pr["cost"]), "path request worth the cost"
+    data = bytes.fromhex(pr["data"])
+    assert len(data) == 64 and data == wanted + transport_id + tag + bytes([0xC1, 0x00]) + stamp
+    raw = bytes.fromhex(pr["raw"])
+    assert raw[:2] == bytes([0x08, 0x00]) and raw[18] == 0x00, "data, to a plain destination, 0 hops, context 00"
+    name_hash = sha256(b"rnstransport.path.request")[:10]
+    assert raw[2:18] == trunc(name_hash), "to rnstransport.path.request"
+    assert raw[19:] == data
 
 
 def main():
